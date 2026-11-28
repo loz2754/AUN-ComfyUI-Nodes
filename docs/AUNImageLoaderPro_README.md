@@ -15,10 +15,12 @@ for the size it should come out at. It takes the card look from AusBoss's
 **Source** is `single` or `folder`.
 
 - **single** — pick a file from ComfyUI's input folder (subfolders show as
-  `sub/folder/name.png`) or press **Load** to upload one. The arrows under the
-  picker step through the same list and the line beside them shows where the
-  file is (`14 / 212`). The file's name sits above the result preview, with the
-  size it goes in at and comes out at under it (`912 × 1632 → 1144 × 2048`).
+  `sub/folder/name.png`) or press **Load** to upload one. The picker opens with
+  a search box at the top of its list (space-separated terms all have to match,
+  and arrow keys plus Enter work). The arrows under the picker step through the
+  same list and the line beside them shows where the file is (`14 / 212`). The
+  file's name sits above the result preview, with the size it goes in at and
+  comes out at under it (`912 × 1632 → 1144 × 2048`).
 - **folder** — open **Folder** for the settings: choose `list` (the folders in
   `predefined_paths.local.json`) or `path` (type a full path), then how the
   next picture is picked. The closed header summarises the folder and batch

@@ -33,6 +33,9 @@ const WRAPPER_TOP = 10;
 const SLOT_OFFSET = 10;
 const SWITCH_LABEL_MAX = 14;
 
+// One open searchable picker at a time, across every card.
+let closeActivePicker = null;
+
 function ensureCss() {
   if (document.getElementById(CSS_ID)) return;
   const style = document.createElement("style");
@@ -78,6 +81,20 @@ function ensureCss() {
 .aun-card-btn{flex:none;height:${ROW_HEIGHT}px;padding:0 10px;border:1px solid transparent;border-radius:${RADIUS_CONTROL}px;background:${T.fill};color:${T.inkSoft};font:600 11px/1 ${FONT_UI};cursor:pointer;white-space:nowrap}
 .aun-card-btn:hover{background:${T.fillHover};color:${T.inkHover}}
 .aun-card-btn:focus-visible{outline:2px solid ${T.brand};outline-offset:1px}
+.aun-card-picker{display:flex;align-items:center;padding:0 24px 0 8px;text-align:left;background-image:${SELECT_CHEVRON};background-repeat:no-repeat;background-position:right 9px center}
+.aun-card-picker-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aun-card-picker-menu{position:fixed;z-index:10000;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:6px;border:1px solid ${T.rule};border-radius:8px;background:${T.card};box-shadow:0 12px 32px rgba(0,0,0,.55);font:12px/1.3 ${FONT_UI};color:${T.inkSoft}}
+.aun-card-picker-search{flex:none;height:28px;padding:0 8px;box-sizing:border-box;border:1px solid ${T.rule};border-radius:${RADIUS_CONTROL}px;background:${T.well};color:${T.ink};font:12px ${FONT_UI};outline:none}
+.aun-card-picker-search:focus{border-color:${T.brand}}
+.aun-card-picker-search::placeholder{color:${T.faint}}
+.aun-card-picker-list{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
+.aun-card-picker-item{display:block;width:100%;flex:none;padding:5px 8px;border:0;border-radius:${RADIUS_XS}px;background:transparent;color:${T.inkSoft};font:12px ${FONT_UI};text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.aun-card-picker-item em{color:${T.faint};font-style:normal}
+.aun-card-picker-item:hover{background:${T.fill};color:${T.inkHover}}
+.aun-card-picker-item.on{background:${T.brandSoft};color:${T.inkHover}}
+.aun-card-picker-item.current{color:${T.brandInk}}
+.aun-card-picker-empty{padding:8px;color:${T.faint};font:11px ${FONT_UI};text-align:center}
+.aun-card-picker-more{padding:2px 8px;color:${T.faint};font:10.5px ${FONT_UI}}
 .aun-card-panel{width:100%;min-width:0;pointer-events:auto}
 .aun-card-panel.hidden{display:none}
 .aun-card-note{color:${T.faint};font:11px/1.2 ${FONT_UI}}
@@ -157,6 +174,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     rowTop: new Map(), rowSpan: new Map(), autoHeight: null,
     disposed: false, byHand: false, socketed: [],
     userHeight: false, fixedHeight: null, applyingSize: false, layoutChangedAt: 0,
+    pickerClosers: [], disposers: [],
   };
   node.__aunCard = state;
 
@@ -169,6 +187,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     setWidget: (name, value) => setWidget(name, value),
     comboValues,
     refresh: () => refresh(),
+    dispose: (fn) => state.disposers.push(fn),
   };
 
   function setWidget(name, value) {
@@ -202,6 +221,165 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     select.addEventListener("change", () => setWidget(name, select.value));
     into.append(select);
     return (vals) => fill(vals[name]);
+  };
+
+  const buildSearchSelect = (row, name, into) => {
+    const widget = getWidget(node, name);
+    const button = el("button", "aun-card-select aun-card-picker");
+    button.type = "button";
+    const label = el("span", "aun-card-picker-label");
+    button.append(label);
+    into.append(button);
+
+    let menu = null;
+    let options = [];
+    let filtered = [];
+    let highlight = -1;
+
+    const close = () => {
+      if (!menu) return;
+      menu.remove();
+      menu = null;
+      window.removeEventListener("pointerdown", onOutside, true);
+      window.removeEventListener("resize", close);
+      if (closeActivePicker === close) closeActivePicker = null;
+    };
+
+    function onOutside(event) {
+      if (!menu) return;
+      if (menu.contains(event.target) || button.contains(event.target)) return;
+      close();
+    }
+
+    const paint = () => {
+      if (!menu) return;
+      const items = [...menu.querySelectorAll(".aun-card-picker-item")];
+      items.forEach((item, index) => item.classList.toggle("on", index === highlight));
+      items[highlight]?.scrollIntoView({ block: "nearest" });
+    };
+
+    const choose = (value) => {
+      if (value === undefined) return;
+      setWidget(name, value);
+      close();
+    };
+
+    const rebuild = () => {
+      if (!menu) return;
+      const search = menu.querySelector(".aun-card-picker-search");
+      const terms = String(search.value ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      filtered = terms.length
+        ? options.filter((value) => terms.every((term) => value.toLowerCase().includes(term)))
+        : options.slice();
+      const list = menu.querySelector(".aun-card-picker-list");
+      list.replaceChildren();
+      const current = String(getWidget(node, name)?.value ?? "");
+      const shown = filtered.slice(0, 400);
+      for (const value of shown) {
+        const item = el("button", "aun-card-picker-item");
+        item.type = "button";
+        item.title = value;
+        const slash = value.lastIndexOf("/");
+        if (slash >= 0) {
+          item.append(el("em", "", value.slice(0, slash + 1)), document.createTextNode(value.slice(slash + 1)));
+        } else {
+          item.textContent = value;
+        }
+        if (value === current) item.classList.add("current");
+        item.addEventListener("mousedown", (event) => event.preventDefault());
+        item.addEventListener("click", () => choose(value));
+        list.append(item);
+      }
+      if (!shown.length) list.append(el("div", "aun-card-picker-empty", "No files match."));
+      if (filtered.length > shown.length) {
+        list.append(el("div", "aun-card-picker-more", `${filtered.length - shown.length} more — type to narrow`));
+      }
+      const at = filtered.indexOf(current);
+      highlight = filtered.length ? (at >= 0 ? at : 0) : -1;
+      paint();
+    };
+
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        button.focus();
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!filtered.length) return;
+        highlight = (highlight + (event.key === "ArrowDown" ? 1 : -1) + filtered.length) % filtered.length;
+        paint();
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!filtered.length) return;
+        choose(filtered[Math.max(0, highlight)]);
+        return;
+      }
+      event.stopPropagation();
+    };
+
+    const open = () => {
+      if (menu) {
+        close();
+        return;
+      }
+      if (closeActivePicker && closeActivePicker !== close) closeActivePicker();
+      options = comboValues(widget).map(String);
+      menu = el("div", "aun-card-picker-menu");
+      const search = el("input", "aun-card-picker-search");
+      search.type = "text";
+      search.placeholder = "Search files…";
+      search.spellcheck = false;
+      const list = el("div", "aun-card-picker-list");
+      menu.append(search, list);
+      document.body.append(menu);
+
+      const rect = button.getBoundingClientRect();
+      const width = Math.max(rect.width, 280);
+      const below = window.innerHeight - rect.bottom - 8;
+      const above = rect.top - 8;
+      const openUp = below < 180 && above > below;
+      const height = Math.max(140, Math.min(420, openUp ? above : below));
+      menu.style.width = `${width}px`;
+      menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+      menu.style.maxHeight = `${height}px`;
+      if (openUp) menu.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+      else menu.style.top = `${rect.bottom + 4}px`;
+
+      search.addEventListener("input", rebuild);
+      search.addEventListener("keydown", onKey);
+      menu.addEventListener("keydown", onKey);
+      menu.addEventListener("pointerdown", (event) => event.stopPropagation());
+      window.addEventListener("pointerdown", onOutside, true);
+      window.addEventListener("resize", close);
+      closeActivePicker = close;
+
+      rebuild();
+      search.focus();
+      const items = [...menu.querySelectorAll(".aun-card-picker-item")];
+      items[highlight]?.scrollIntoView({ block: "center" });
+    };
+
+    button.addEventListener("click", open);
+    state.pickerClosers.push(close);
+
+    let lastLabel = "";
+    return (vals) => {
+      const current = String(vals[name] ?? "");
+      if (current !== lastLabel) {
+        lastLabel = current;
+        label.textContent = current || "(none)";
+        label.title = current;
+      }
+      button.title = row.title ?? current ?? "";
+    };
   };
 
   const buildSegmented = (row, name, into) => {
@@ -382,10 +560,11 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
       else if (kind === "text") entry.syncs.push(buildText(row, name, control));
       else if (kind === "scrub") entry.syncs.push(buildScrub(row, name, control));
       else {
+        const picker = row.search ? buildSearchSelect : buildSelect;
         if (row.button) {
           const wrap = el("div", "aun-card-field");
           wrap.append(el("span", "aun-card-empty"));
-          const sync = buildSelect(row, name, wrap);
+          const sync = picker(row, name, wrap);
           const button = el("button", "aun-card-btn", row.button.text ?? "Load");
           button.type = "button";
           button.title = row.button.title ?? "";
@@ -394,7 +573,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
           control.append(wrap);
           entry.syncs.push(sync);
         } else {
-          entry.syncs.push(buildSelect(row, name, control));
+          entry.syncs.push(picker(row, name, control));
         }
       }
       if (row.button) {
@@ -656,6 +835,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     const result = previousConfigure?.apply(this, arguments);
     queueMicrotask(() => {
       if (state.disposed) return;
+      for (const close of state.pickerClosers) close();
       for (const name of managed) {
         const target = getWidget(node, name);
         if (target) hideMirrored(target);
@@ -686,6 +866,8 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     state.disposed = true;
     clearInterval(state.poll);
     clearTimeout(resizeTimer);
+    for (const close of state.pickerClosers) close();
+    for (const dispose of state.disposers) dispose();
     for (const entry of state.socketed) entry.restore();
     return previousRemoved?.apply(this, arguments);
   };

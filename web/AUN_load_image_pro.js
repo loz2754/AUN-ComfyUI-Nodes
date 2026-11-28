@@ -36,15 +36,16 @@ function ensureCss() {
 .aun-load-step:focus-visible{outline:2px solid ${T.brand};outline-offset:1px}
 .aun-load-step:disabled{opacity:.4;cursor:default}
 .aun-load-place{flex:none;color:${T.faint};font-variant-numeric:tabular-nums;white-space:nowrap;user-select:none}
-.aun-load-view{display:flex;align-items:center;justify-content:center;gap:10px;height:100%;min-width:0;font:500 10px/1.25 ${FONT_UI};color:${T.faint}}
+.aun-load-view{display:flex;align-items:center;justify-content:center;gap:10px;height:100%;min-width:0;overflow:hidden;font:500 10px/1.25 ${FONT_UI};color:${T.faint}}
 .aun-load-thumb{position:relative;flex:none;overflow:hidden;border-radius:2px;background-color:${T.fill};background-repeat:no-repeat}
 .aun-load-thumb.in{background-size:100% 100%}
 .aun-load-thumb.in.pick{cursor:pointer}
 .aun-load-thumb.out{outline:1px solid ${T.brand};outline-offset:0}
 .aun-load-kept{position:absolute;box-sizing:border-box;border:1px solid ${T.brand};box-shadow:0 0 0 400px rgba(8,10,11,.68);pointer-events:none}
-.aun-load-note{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;user-select:none}
+.aun-load-note{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;overflow:hidden;text-align:center;user-select:none}
 .aun-load-note b{color:${T.inkSoft};font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .aun-load-note span{white-space:nowrap}
+.aun-load-note b,.aun-load-note span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .aun-load-view[hidden]{display:none}
 .aun-load-run{display:flex;flex-direction:column;justify-content:center;gap:1px;height:100%;min-width:0;overflow:hidden;color:${T.faint};font:500 10.5px/1.2 ${FONT_UI};font-variant-numeric:tabular-nums}
 .aun-load-run .aun-load-run-dims{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -226,7 +227,11 @@ function beforeAfter(node, card) {
     root.hidden = !plan;
     if (!plan) return;
     const picture = `url(${JSON.stringify(imageViewUrl(file))})`;
-    const boxes = thumbSizes(source.width, source.height, plan, 72, 68);
+    // Leave room for the note between the pictures; when the node is narrow
+    // the pictures shrink first so the shape/change text is never covered.
+    const room = Number(root.clientWidth) || Number(node.size?.[0]) || 340;
+    const maxThumb = Math.max(24, Math.min(72, (room - 92 - 20) / 2));
+    const boxes = thumbSizes(source.width, source.height, plan, maxThumb, Math.min(68, maxThumb));
     const part = keptPart(plan);
     Object.assign(input.style, {
       width: `${boxes.input[0]}px`, height: `${boxes.input[1]}px`, backgroundImage: picture,
@@ -254,11 +259,19 @@ function beforeAfter(node, card) {
     const from = shapeText(source.width, source.height);
     const to = shapeText(plan.width, plan.height);
     const change = changeText(source.width, source.height, plan);
+    const ratioText = from === to ? from : `${from} → ${to}`;
+    const changeParts = change ? change.split(" · ") : ["no change"];
     note.replaceChildren(
-      line("b", from === to ? from : `${from} → ${to}`),
-      ...(change ? change.split(" · ").map((text) => line("span", text)) : [line("span", "no change")]),
+      line("b", ratioText),
+      ...changeParts.map((text) => line("span", text)),
     );
+    note.title = [ratioText, ...changeParts].join(" · ");
   };
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => sync(last));
+    observer.observe(root);
+    card?.dispose?.(() => observer.disconnect());
+  }
   return { element: root, sync };
 }
 
@@ -393,7 +406,7 @@ function folderSummary(values) {
 const ROWS = [
   { widget: "source_mode", label: "Source", kind: "segment", labels: { "Single Image Upload": "single", "Batch from Folder": "folder" } },
   {
-    widget: "image", label: "Image", kind: "select", when: isSingle,
+    widget: "image", label: "Image", kind: "select", search: true, when: isSingle,
     button: { text: "Load", title: "Upload a picture into ComfyUI's input folder", onClick: triggerUpload },
   },
   { panel: sourceStrip, height: 24, when: isSingle },
