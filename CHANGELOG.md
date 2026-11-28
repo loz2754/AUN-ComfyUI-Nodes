@@ -5,6 +5,7 @@
 
 ### Added
 - AUN Load Image Pro: the single-mode image picker is now searchable — a search field at the top of the list filters on any part of the file path (space-separated terms must all match), with arrow-key/Enter selection, the folder prefix dimmed, the current file marked, and a 400-row cap that points you at the search when the list is longer.
+- AUN Load Image Pro: a **Gallery** picker for folder mode. Point it at a folder, search the thumbnails and check the files to include; the selection filters the folder list, so `next`/`previous`/`random`/`fixed`/`range`/`search` and **All matches** run over the checked files. Thumbnails are served by a new local read-only route that returns small JPEGs only.
 
 ### Changed
 - AUN Load Image Pro: folder settings now live under a **Folder** group (closed by default), whose header shows the current folder and batch (`Women · next`). **All matches** moved inside it.
@@ -12,6 +13,7 @@
 ### Fixed
 - AUN Load Image Pro sizing: LiteGraph's height floor no longer stacks the output-slot column on top of the card, so the node can be pulled ~180px shorter and no longer leaves dead space around the result preview. Auto-sizing keeps a small preview allowance; a hand-set height is pinned per node (saved with the workflow) and restored when a group closes; the card's width floor now applies only to brand-new nodes.
 - AUN Load Image Pro: at narrow node widths the before/after thumbnails shrink and the shape/change note ellipsizes instead of being covered by the pictures.
+- AUN Load Image Pro: with Gallery on and **search** mode, a pattern that matches none of the checked files now falls back to the gallery selection (with a console note) instead of stopping the run.
 
 ### Notes
 

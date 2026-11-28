@@ -52,8 +52,45 @@ function ensureCss() {
 .aun-load-run .aun-load-run-dims i{color:${T.faint};font-style:normal;margin:0 4px}
 .aun-load-run .aun-load-run-dims b{color:${T.brandInk};font-weight:700}
 .aun-load-filename{display:block;height:100%;min-width:0;padding:0 8px;box-sizing:border-box;color:${T.label};font:600 12px/22px ${FONT_UI};text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+.aun-load-gallery{display:flex;align-items:center;gap:6px;height:100%;min-width:0}
+.aun-load-gallery-count{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${T.label};font:600 10.5px/1.2 ${FONT_UI};text-align:right}
+.aun-load-gallery-count.off{color:${T.faint};font-weight:500}
+.aun-load-gallery .aun-load-gallery-clear{width:26px;padding:0;font-size:13px}
+.aun-gallery-backdrop{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,6,7,.62)}
+.aun-gallery-panel{display:flex;flex-direction:column;gap:8px;width:min(720px,100%);height:min(560px,100%);padding:10px;box-sizing:border-box;border:1px solid ${T.rule};border-radius:10px;background:${T.card};color:${T.inkSoft};font:12px/1.3 ${FONT_UI};box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.aun-gallery-bar{display:flex;align-items:flex-start;gap:8px;flex:none}
+.aun-gallery-headings{flex:1 1 auto;min-width:0}
+.aun-gallery-title{color:${T.ink};font:600 13px/1.3 ${FONT_UI}}
+.aun-gallery-where{margin-top:2px;color:${T.faint};font:11px/1.3 ${FONT_UI};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.aun-gallery-close{flex:none;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:6px;background:${T.fill};color:${T.label};font:600 14px/1 ${FONT_UI};cursor:pointer}
+.aun-gallery-close:hover{background:${T.fillHover};color:${T.inkHover}}
+.aun-gallery-tools{display:flex;align-items:center;gap:6px;flex:none;min-width:0}
+.aun-gallery-count{margin-left:auto;color:${T.faint};font:600 10.5px/1.2 ${FONT_UI};font-variant-numeric:tabular-nums;white-space:nowrap}
+.aun-gallery-search{flex:1 1 auto;min-width:0;height:30px;padding:0 8px;box-sizing:border-box;border:1px solid ${T.rule};border-radius:6px;background:${T.well};color:${T.ink};font:12px ${FONT_UI};outline:none}
+.aun-gallery-search:focus{border-color:${T.brand}}
+.aun-gallery-search::placeholder{color:${T.faint}}
+.aun-gallery-grid{flex:1 1 auto;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));align-content:start;gap:8px;padding:2px;scrollbar-width:thin;scrollbar-color:${T.fillHover} transparent}
+.aun-gallery-tile{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;padding:4px;box-sizing:border-box;border:1px solid ${T.rule};border-radius:6px;background:${T.fill};color:${T.label};font:10.5px/1.2 ${FONT_UI};cursor:pointer;text-align:left}
+.aun-gallery-tile:hover{border-color:${T.fillHover};color:${T.inkHover}}
+.aun-gallery-tile.picked{border-color:${T.brand};background:${T.brandSoft};color:${T.brandInk}}
+.aun-gallery-tile img{display:block;width:100%;height:78px;object-fit:cover;border-radius:4px;background:${T.well}}
+.aun-gallery-tile.broken img{display:none}
+.aun-gallery-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aun-gallery-check{position:absolute;top:7px;right:7px;width:18px;height:18px;display:grid;place-items:center;border:1px solid ${T.rule};border-radius:4px;background:rgba(10,12,13,.7);color:transparent;font:700 11px/1 ${FONT_UI}}
+.aun-gallery-tile.picked .aun-gallery-check{border-color:${T.brand};background:${T.brand};color:${T.onBrand}}
+.aun-gallery-empty,.aun-gallery-more{grid-column:1/-1;padding:10px;color:${T.faint};font:11px ${FONT_UI};text-align:center}
+.aun-gallery-missing{grid-column:1/-1;padding:6px 8px;border-radius:5px;background:${T.warnSoft};color:${T.warnInk};font:600 10.5px/1.3 ${FONT_UI}}
+.aun-gallery-foot{display:flex;align-items:center;gap:8px;flex:none}
+.aun-gallery-hint{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${T.faint};font:10.5px/1.2 ${FONT_UI}}
 `;
   document.head.append(style);
+}
+
+function el(tag, className = "", text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
 
 function imageViewUrl(value) {
@@ -275,8 +312,7 @@ function beforeAfter(node, card) {
   return { element: root, sync };
 }
 
-// The filenames one run loaded. The backend sends this (and every other ui
-// value) as a list, because ComfyUI concatenates ui values when it collects
+// The filenames one run loaded. The backend sends this (and every other ui// value) as a list, because ComfyUI concatenates ui values when it collects
 // them; a bare string would arrive split into its characters.
 function fileNameList(run) {
   const raw = run?.aun_filename;
@@ -393,14 +429,252 @@ const BATCH_LABELS = {
   search: "search",
 };
 
+// The gallery selection is a JSON list of bare file names. Older/plain text
+// values are accepted as one name per line.
+function parseGallery(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return [];
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = text.split(/\r?\n/);
+  }
+  if (typeof data === "string") data = [data];
+  if (!Array.isArray(data)) return [];
+  const names = [];
+  const seen = new Set();
+  for (const item of data) {
+    const name = String(item ?? "").trim();
+    if (!name || name.includes("/") || name.includes("\\") || seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
+  }
+  return names;
+}
+
+function galleryFolder(values) {
+  return String((values.path_mode === "Manual" ? values.manual_path : values.predefined_path) ?? "");
+}
+
 // The closed Folder header's one-line summary: which folder and how the next
 // picture is chosen.
 function folderSummary(values) {
-  const folder = String((values.path_mode === "Manual" ? values.manual_path : values.predefined_path) ?? "");
+  const folder = galleryFolder(values);
   const trimmed = folder.replace(/[\\/]+$/, "");
   const leaf = trimmed.split(/[\\/]/).pop() || trimmed;
   const batch = BATCH_LABELS[values.batch_mode] ?? String(values.batch_mode ?? "");
-  return [leaf, batch].filter(Boolean).join(" · ");
+  const picked = parseGallery(values.gallery_files).length;
+  const gallery = values.use_gallery && picked ? `${picked} picked` : "";
+  return [leaf, batch, gallery].filter(Boolean).join(" · ");
+}
+
+// The Gallery row: opens the thumbnail picker and shows how many files the
+// selection holds.
+function galleryRow(node, card) {
+  ensureCss();
+  const root = el("div", "aun-load-gallery");
+  const choose = el("button", "aun-card-btn", "Choose…");
+  choose.type = "button";
+  const summary = el("span", "aun-load-gallery-count", "all files");
+  const clear = el("button", "aun-card-btn aun-load-gallery-clear", "×");
+  clear.type = "button";
+  clear.title = "Clear the gallery selection";
+  root.append(choose, summary, clear);
+
+  choose.addEventListener("click", () => openGallery(node, card));
+  clear.addEventListener("click", () => {
+    card.setWidget("gallery_files", "");
+    card.setWidget("use_gallery", false);
+  });
+
+  let last = {};
+  const sync = (values = last) => {
+    last = values;
+    const names = parseGallery(values.gallery_files);
+    const active = Boolean(values.use_gallery) && names.length > 0;
+    summary.textContent = active
+      ? `${names.length} selected`
+      : (names.length ? "selection off" : "all files");
+    summary.classList.toggle("off", !active);
+    clear.disabled = names.length === 0;
+    choose.title = galleryFolder(values) || "Set a folder first";
+  };
+  return { element: root, sync };
+}
+
+let closeGalleryDialog = null;
+
+function openGallery(node, card) {
+  if (closeGalleryDialog) return;
+  ensureCss();
+  const values = card.values();
+  const folder = galleryFolder(values);
+  const selection = new Set(parseGallery(values.gallery_files));
+  let files = [];
+  let filtered = [];
+  let alive = true;
+  let loaded = false;
+
+  const backdrop = el("div", "aun-gallery-backdrop");
+  const panel = el("div", "aun-gallery-panel");
+  const bar = el("div", "aun-gallery-bar");
+  const headings = el("div", "aun-gallery-headings");
+  const where = el("div", "aun-gallery-where", folder || "No folder set");
+  headings.append(el("div", "aun-gallery-title", "Gallery"), where);
+  const closeButton = el("button", "aun-gallery-close", "×");
+  closeButton.type = "button";
+  closeButton.title = "Close (Esc)";
+  bar.append(headings, closeButton);
+
+  const search = el("input", "aun-gallery-search");
+  search.type = "text";
+  search.placeholder = "Search this folder…";
+  search.spellcheck = false;
+  const count = el("span", "aun-gallery-count", "0 selected");
+  const tools = el("div", "aun-gallery-tools");
+  const selectAll = el("button", "aun-card-btn", "Select all");
+  selectAll.type = "button";
+  const clearAll = el("button", "aun-card-btn", "Clear");
+  clearAll.type = "button";
+  tools.append(selectAll, clearAll, count);
+
+  const missingNote = el("div", "aun-gallery-missing");
+  missingNote.style.display = "none";
+  const grid = el("div", "aun-gallery-grid");
+  const foot = el("div", "aun-gallery-foot");
+  const hint = el("span", "aun-gallery-hint", folder ? "Loading…" : "Set a folder in the Folder group first.");
+  const cancel = el("button", "aun-card-btn", "Cancel");
+  cancel.type = "button";
+  const done = el("button", "aun-card-btn", "Done");
+  done.type = "button";
+  foot.append(hint, cancel, done);
+
+  panel.append(bar, search, tools, missingNote, grid, foot);
+  backdrop.append(panel);
+  document.body.append(backdrop);
+
+  const close = () => {
+    if (!alive) return;
+    alive = false;
+    backdrop.remove();
+    document.removeEventListener("keydown", onKey, true);
+    if (closeGalleryDialog === close) closeGalleryDialog = null;
+  };
+  const onKey = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+  };
+  document.addEventListener("keydown", onKey, true);
+
+  const updateCount = () => {
+    const missing = files.length ? [...selection].filter((name) => !files.includes(name)).length : 0;
+    count.textContent = `${selection.size} selected`;
+    clearAll.disabled = selection.size === 0;
+    if (missing > 0) {
+      missingNote.textContent = `${missing} selected file${missing === 1 ? " is" : "s are"} missing from this folder.`;
+      missingNote.style.display = "";
+    } else {
+      missingNote.style.display = "none";
+    }
+  };
+
+  const rebuild = () => {
+    if (!alive) return;
+    const terms = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    filtered = terms.length
+      ? files.filter((name) => terms.every((term) => name.toLowerCase().includes(term)))
+      : files.slice();
+    grid.replaceChildren();
+    const shown = filtered.slice(0, 500);
+    for (const name of shown) {
+      const tile = el("button", "aun-gallery-tile");
+      tile.type = "button";
+      tile.title = name;
+      tile.classList.toggle("picked", selection.has(name));
+      const picture = document.createElement("img");
+      picture.loading = "lazy";
+      picture.decoding = "async";
+      picture.alt = name;
+      picture.src = api.apiURL(`/aun/load_image_pro/thumb?${new URLSearchParams({ folder, name })}`);
+      picture.addEventListener("error", () => tile.classList.add("broken"), { once: true });
+      tile.append(
+        picture,
+        el("span", "aun-gallery-name", name),
+        el("span", "aun-gallery-check", "✓"),
+      );
+      tile.addEventListener("click", () => {
+        if (selection.has(name)) selection.delete(name);
+        else selection.add(name);
+        tile.classList.toggle("picked", selection.has(name));
+        updateCount();
+      });
+      grid.append(tile);
+    }
+    if (!shown.length) {
+      grid.append(el("div", "aun-gallery-empty",
+        !folder ? "Set a folder first."
+          : !loaded ? "Loading…"
+            : files.length ? "No files match." : "No images in this folder."));
+    }
+    if (filtered.length > shown.length) {
+      grid.append(el("div", "aun-gallery-more", `${filtered.length - shown.length} more — type to narrow`));
+    }
+    hint.textContent = files.length ? `${filtered.length} of ${files.length} shown` : "";
+    updateCount();
+  };
+
+  selectAll.addEventListener("click", () => {
+    for (const name of filtered) selection.add(name);
+    rebuild();
+  });
+  clearAll.addEventListener("click", () => {
+    selection.clear();
+    rebuild();
+  });
+  cancel.addEventListener("click", close);
+  closeButton.addEventListener("click", close);
+  backdrop.addEventListener("pointerdown", (event) => {
+    event.stopPropagation();
+    if (event.target === backdrop) close();
+  });
+  done.addEventListener("click", () => {
+    card.setWidget("gallery_files", selection.size ? JSON.stringify([...selection]) : "");
+    card.setWidget("use_gallery", selection.size > 0);
+    close();
+  });
+  search.addEventListener("input", rebuild);
+  search.addEventListener("keydown", (event) => event.stopPropagation());
+  closeGalleryDialog = close;
+  card.dispose?.(close);
+  rebuild();
+  search.focus();
+
+  (async () => {
+    if (!folder) {
+      done.disabled = true;
+      selectAll.disabled = true;
+      return;
+    }
+    try {
+      const response = await api.fetchApi(`/aun/load_image_pro/list?${new URLSearchParams({ folder })}`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || "Could not list the folder.");
+      files = Array.isArray(data.files) ? data.files : [];
+      where.textContent = `${folder}  ·  ${files.length} image${files.length === 1 ? "" : "s"}`;
+      where.title = folder;
+    } catch (error) {
+      files = [];
+      hint.textContent = error?.message || "Could not list the folder.";
+      done.disabled = true;
+      selectAll.disabled = true;
+    }
+    loaded = true;
+    if (alive) rebuild();
+  })();
 }
 
 const ROWS = [
@@ -422,6 +696,8 @@ const ROWS = [
   },
   { widget: "range_or_pattern", label: "Range/Pattern", kind: "text", group: "folder" },
   { widget: "output_is_list", label: "All matches", kind: "switch", group: "folder" },
+  { widget: "use_gallery", label: "Gallery", kind: "switch", onText: "on", offText: "off", group: "folder" },
+  { panel: galleryRow, height: 26, group: "folder" },
   { panel: runNote, height: 20, when: isFolder },
   { group: "more", label: "More" },
   { widget: "size", label: "Size", kind: "select", group: "more" },
@@ -531,7 +807,7 @@ function setupCollapse(node) {
 
 function setup(node) {
   if (node.__aunLoadImagePro) return node.__aunLoadImagePro;
-  const card = mountCard(node, { rows: ROWS, minWidth: 340, hide: ["upload"] });
+  const card = mountCard(node, { rows: ROWS, minWidth: 340, hide: ["upload", "gallery_files"] });
   node.__aunLoadImagePro = card;
   setupCollapse(node);
   return card;

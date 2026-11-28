@@ -1,5 +1,6 @@
 # Alphabetically organized imports
 import logging
+from . import aun_load_image_pro_server as _aun_load_image_pro_server
 from . import aun_lora_info_server as _aun_lora_info_server
 from . import aun_lora_multi_setup_server as _aun_lora_multi_setup_server
 from . import aun_vhs_audio_suffix as _aun_vhs_audio_suffix

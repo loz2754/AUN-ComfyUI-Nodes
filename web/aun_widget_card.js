@@ -80,6 +80,7 @@ function ensureCss() {
 .aun-card-text::placeholder{color:${T.faint}}
 .aun-card-btn{flex:none;height:${ROW_HEIGHT}px;padding:0 10px;border:1px solid transparent;border-radius:${RADIUS_CONTROL}px;background:${T.fill};color:${T.inkSoft};font:600 11px/1 ${FONT_UI};cursor:pointer;white-space:nowrap}
 .aun-card-btn:hover{background:${T.fillHover};color:${T.inkHover}}
+.aun-card-btn:disabled{opacity:.45;cursor:default;background:${T.fill};color:${T.label}}
 .aun-card-btn:focus-visible{outline:2px solid ${T.brand};outline-offset:1px}
 .aun-card-picker{display:flex;align-items:center;padding:0 24px 0 8px;text-align:left;background-image:${SELECT_CHEVRON};background-repeat:no-repeat;background-position:right 9px center}
 .aun-card-picker-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

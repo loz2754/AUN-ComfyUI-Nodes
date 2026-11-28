@@ -1,5 +1,6 @@
 """AUN Load Image Pro — one loader for single files, folders and resizing."""
 
+import json
 import os
 import random
 import re
@@ -37,6 +38,31 @@ def _fingerprint(path, *values):
     except OSError:
         stamp = "missing"
     return "|".join([str(path), stamp, *[str(value) for value in values]])
+
+
+def _parse_gallery_files(value):
+    """The gallery's chosen file names from a JSON list (or legacy lines)."""
+    text = str(value or "").strip()
+    if not text:
+        return []
+    try:
+        data = json.loads(text)
+    except Exception:
+        data = [line.strip() for line in text.splitlines() if line.strip()]
+    if isinstance(data, str):
+        data = [data]
+    if not isinstance(data, list):
+        return []
+    names = []
+    seen = set()
+    for item in data:
+        name = str(item or "").strip()
+        if not name or os.path.basename(name) != name:
+            continue
+        if name not in seen:
+            seen.add(name)
+            names.append(name)
+    return names
 
 
 class AUNImageLoaderPro(PreviewImage):
@@ -237,6 +263,23 @@ class AUNImageLoaderPro(PreviewImage):
                         "tooltip": "Constant name. When filled, the node sets an OBVPM bundle constant readable by an Unbundle (get) node.",
                     },
                 ),
+                # Appended after `set` so the positional widget values of
+                # workflows saved before the gallery still line up.
+                "use_gallery": (
+                    "BOOLEAN",
+                    {
+                        "default": False,
+                        "tooltip": "In folder mode, load only the files checked in the gallery instead of the whole folder.",
+                    },
+                ),
+                "gallery_files": (
+                    "STRING",
+                    {
+                        "default": "",
+                        "multiline": False,
+                        "tooltip": "File names checked in the gallery (JSON list). Filled by the gallery dialog.",
+                    },
+                ),
             },
             "hidden": {
                 "prompt": "PROMPT",
@@ -289,6 +332,8 @@ class AUNImageLoaderPro(PreviewImage):
                 "last_range": None,
                 "last_pattern": None,
                 "last_mode": None,
+                "last_gallery": None,
+                "folder_stamp": None,
             }
             cls._node_states[key] = state
         return state
@@ -342,26 +387,57 @@ class AUNImageLoaderPro(PreviewImage):
 
     # -- batch selection --------------------------------------------------
 
-    def _pick_from_folder(self, state, folder, batch_mode, pattern, output_is_list):
+    def _pick_from_folder(self, state, folder, batch_mode, pattern, output_is_list, gallery_names=None, use_gallery=False):
         """Return (paths, names, position, total) for this run."""
         search = pattern if batch_mode == "search" else ""
-        reload_needed = (
-            state["last_folder"] != folder
-            or state["last_pattern"] != search
-            or state["last_mode"] != batch_mode
-        )
-        if reload_needed:
+        gallery_key = tuple(gallery_names) if use_gallery and gallery_names else ()
+
+        # The folder listing is cached; its mtime catches files added or
+        # removed. The search/gallery filters are applied on every run, so
+        # changing either only moves the cursor.
+        try:
+            stamp = os.stat(folder).st_mtime_ns
+        except OSError:
+            stamp = None
+        if state["last_folder"] != folder or state.get("folder_stamp") != stamp:
             state["last_folder"] = folder
+            state["folder_stamp"] = stamp
+            state["files"] = list_folder_images(folder)
+            state["current_index"] = 0
+            state["range_index"] = 0
+            state["last_range"] = None
+        if (
+            state["last_pattern"] != search
+            or state["last_mode"] != batch_mode
+            or state.get("last_gallery") != gallery_key
+        ):
             state["last_pattern"] = search
             state["last_mode"] = batch_mode
-            state["files"] = filter_files_by_search(
-                list_folder_images(folder), search, batch_mode == "search"
-            )
+            state["last_gallery"] = gallery_key
             state["current_index"] = 0
             state["range_index"] = 0
             state["last_range"] = None
 
         files = state["files"]
+        if gallery_key:
+            wanted = set(gallery_key)
+            files = [name for name in files if name in wanted]
+            if not files:
+                sample = ", ".join(gallery_key[:6])
+                raise ValueError(
+                    f"None of the gallery files exist in folder '{folder}': {sample}"
+                )
+        if batch_mode == "search":
+            matched = filter_files_by_search(files, search, True)
+            if matched or not gallery_key:
+                files = matched
+            else:
+                # Gallery on and the search matches none of the checked files:
+                # keep the selection instead of failing the run.
+                print(
+                    f"[AUNNodes] Gallery search '{pattern}' matched none of the "
+                    f"{len(gallery_key)} selected file(s); using the gallery selection."
+                )
         if not files:
             if batch_mode == "search" and pattern.strip():
                 raise ValueError(f"No images match '{pattern}' in folder: {folder}")
@@ -430,6 +506,8 @@ class AUNImageLoaderPro(PreviewImage):
         max_num_words=0,
         output_is_list=False,
         preview=True,
+        use_gallery=False,
+        gallery_files="",
         set="",
         unique_id=None,
         prompt=None,
@@ -459,7 +537,13 @@ class AUNImageLoaderPro(PreviewImage):
         if is_folder:
             folder = str(manual_path) if str(path_mode) == "Manual" else str(predefined_path)
             chosen, position, total = self._pick_from_folder(
-                state, folder, str(batch_mode), str(range_or_pattern), bool(output_is_list)
+                state,
+                folder,
+                str(batch_mode),
+                str(range_or_pattern),
+                bool(output_is_list),
+                _parse_gallery_files(gallery_files),
+                bool(use_gallery),
             )
             list_mode = bool(output_is_list) and str(batch_mode) in ("range", "fixed", "search")
         else:
@@ -595,13 +679,23 @@ class AUNImageLoaderPro(PreviewImage):
         return _fingerprint(folder, path_mode, batch_mode, range_or_pattern, kwargs)
 
     @classmethod
-    def VALIDATE_INPUTS(cls, source_mode, path_mode, manual_path, image, batch_mode="increment", range_or_pattern="1", **kwargs):
+    def VALIDATE_INPUTS(cls, source_mode, path_mode, manual_path, image, batch_mode="increment", range_or_pattern="1", use_gallery=False, gallery_files="", **kwargs):
         if str(source_mode) == "Single Image Upload":
             if not folder_paths.exists_annotated_filepath(image):
                 return f"Invalid image file: {image}"
         elif str(path_mode) == "Manual":
             if not os.path.isdir(str(manual_path)):
                 return f"Manual path is not a valid folder: {manual_path}"
+
+        if use_gallery and gallery_files:
+            raw = str(gallery_files).strip()
+            if raw:
+                try:
+                    parsed = json.loads(raw)
+                except Exception:
+                    parsed = None
+                if parsed is not None and not isinstance(parsed, (list, str)):
+                    return "Gallery selection is not a list of file names."
 
         if str(batch_mode) == "search" and range_or_pattern:
             from .aun_load_image_shared import _parse_name_range_query, _split_or_clauses

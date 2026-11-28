@@ -22,6 +22,7 @@ it, and where to start when building something new.
 | `logger.py` | AUN logger, `log_exception` | `misc.py`, `AUNSaveVideo`, `AUNExtractPowerLoras` |
 | `aun_rife_arch.py` | RIFE `IFNet` model | `AUNRIFE.py` (only) |
 | `aun_lora_info_server.py`, `aun_lora_multi_setup_server.py` | PromptServer routes for LoRA dialogs | Imported once in `__init__.py`, consumed by LoRA frontend files |
+| `aun_load_image_pro_server.py` | Local folder listing + 160px JPEG thumbnail routes for the AUN Load Image Pro gallery (bare-name/symlink-escape guards; thumbnails only) | Imported once in `__init__.py`, consumed by `web/AUN_load_image_pro.js` |
 
 Name traps: `KSamplerInputs.py` and `MainFolderManualName.py` look like
 helpers but are standalone **nodes**. (`misc.py` used to house dead

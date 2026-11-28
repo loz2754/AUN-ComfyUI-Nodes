@@ -45,6 +45,29 @@ regex (`.*face.*`), plain text, or a name with a trailing-number range
 `search` as a list — one picture per downstream execution — with matching
 filename, size and original-size lists.
 
+### Gallery
+
+The **Gallery** row (also in **Folder**) opens a thumbnail picker for the same
+folder. Search or scroll, click the pictures you want, then **Done** — the
+checked files become the node's working list:
+
+- `next` / `previous` / `random` walk the checked files.
+- `fixed` / `range` count positions inside the checked list.
+- `search` filters within it.
+- **All matches** outputs all of them as a list.
+
+The row shows `5 selected` and the closed Folder header adds `· 5 picked`;
+**×** clears the selection and turns Gallery off (the whole folder is used).
+Files that disappear from the folder are flagged in the dialog and skipped at
+run time. If **search** matches none of the checked files, the gallery
+selection is used as-is (a note goes to the console) rather than failing the
+run.
+
+Thumbnails come from a local, read-only route (`/aun/load_image_pro/…`) that
+returns small JPEGs only; the node itself still reads the original files.
+Because the gallery can point at any folder, that route can render previews
+from any folder path on this machine for a client that can reach ComfyUI.
+
 In folder mode the picture is only known at run time, so the live size line
 and before/after preview are shown for `single` only; the result preview under
 the node shows what was loaded, and the size row above **More** shows the size
