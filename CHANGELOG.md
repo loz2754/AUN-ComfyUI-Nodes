@@ -6,8 +6,10 @@
 ### Added
 
 ### Changed
+- AUN Load Image Pro: folder settings now live under a **Folder** group (closed by default), whose header shows the current folder and batch (`Women · next`). **All matches** moved inside it.
 
 ### Fixed
+- AUN Load Image Pro sizing: LiteGraph's height floor no longer stacks the output-slot column on top of the card, so the node can be pulled ~180px shorter and no longer leaves dead space around the result preview. Auto-sizing keeps a small preview allowance; a hand-set height is pinned per node (saved with the workflow) and restored when a group closes; the card's width floor now applies only to brand-new nodes.
 
 ### Notes
 

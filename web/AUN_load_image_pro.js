@@ -371,6 +371,25 @@ function filenameBar(node) {
   return { element: root, sync };
 }
 
+const BATCH_LABELS = {
+  increment: "next",
+  decrement: "previous",
+  random: "random",
+  fixed: "fixed",
+  range: "range",
+  search: "search",
+};
+
+// The closed Folder header's one-line summary: which folder and how the next
+// picture is chosen.
+function folderSummary(values) {
+  const folder = String((values.path_mode === "Manual" ? values.manual_path : values.predefined_path) ?? "");
+  const trimmed = folder.replace(/[\\/]+$/, "");
+  const leaf = trimmed.split(/[\\/]/).pop() || trimmed;
+  const batch = BATCH_LABELS[values.batch_mode] ?? String(values.batch_mode ?? "");
+  return [leaf, batch].filter(Boolean).join(" · ");
+}
+
 const ROWS = [
   { widget: "source_mode", label: "Source", kind: "segment", labels: { "Single Image Upload": "single", "Batch from Folder": "folder" } },
   {
@@ -380,15 +399,16 @@ const ROWS = [
   { panel: sourceStrip, height: 24, when: isSingle },
   { panel: runNote, height: 20, when: isSingle },
   { panel: beforeAfter, height: 78, when: isSingle },
-  { widget: "path_mode", label: "Folder from", kind: "segment", labels: { "Pre-defined": "list", Manual: "path" }, when: isFolder },
-  { widget: "predefined_path", label: "Folder", kind: "select", when: (values) => isFolder(values) && values.path_mode === "Pre-defined" },
-  { widget: "manual_path", label: "Path", kind: "text", when: (values) => isFolder(values) && values.path_mode === "Manual" },
+  { group: "folder", label: "Folder", when: isFolder, summary: folderSummary },
+  { widget: "path_mode", label: "Folder from", kind: "segment", labels: { "Pre-defined": "list", Manual: "path" }, group: "folder" },
+  { widget: "predefined_path", label: "Folder", kind: "select", group: "folder", when: (values) => values.path_mode === "Pre-defined" },
+  { widget: "manual_path", label: "Path", kind: "text", group: "folder", when: (values) => values.path_mode === "Manual" },
   {
-    widget: "batch_mode", label: "Batch", kind: "select", when: isFolder,
-    labels: { increment: "next", decrement: "previous", random: "random", fixed: "fixed", range: "range", search: "search" },
+    widget: "batch_mode", label: "Batch", kind: "select", group: "folder",
+    labels: BATCH_LABELS,
   },
-  { widget: "range_or_pattern", label: "Positions / find", kind: "text", when: isFolder },
-  { widget: "output_is_list", label: "All matches", kind: "switch", when: isFolder },
+  { widget: "range_or_pattern", label: "Range/Pattern", kind: "text", group: "folder" },
+  { widget: "output_is_list", label: "All matches", kind: "switch", group: "folder" },
   { panel: runNote, height: 20, when: isFolder },
   { group: "more", label: "More" },
   { widget: "size", label: "Size", kind: "select", group: "more" },

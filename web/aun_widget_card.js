@@ -59,8 +59,10 @@ function ensureCss() {
 .aun-card-section.hidden{display:none}
 .aun-card-group{height:${GROUP_HEIGHT}px;flex:none;display:flex;align-items:center;gap:6px;padding:0 4px;border:1px solid transparent;border-radius:${RADIUS_CONTROL}px;background:transparent;color:${T.faint};font:600 10px/1 ${FONT_UI};letter-spacing:.1em;text-transform:uppercase;cursor:pointer;text-align:left;pointer-events:auto}
 .aun-card-group:hover{color:${T.inkHover}}
+.aun-card-group.hidden{display:none}
 .aun-card-group .glyph{display:inline-block;width:10px;transition:transform .12s}
 .aun-card-group.open .glyph{transform:rotate(90deg)}
+.aun-card-group-summary{flex:1 1 0;min-width:0;margin-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;text-transform:none;letter-spacing:0;font:500 10.5px/1 ${FONT_UI};color:${T.faint}}
 .aun-card-row.hidden{display:none}
 .aun-card-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%;height:${ROW_HEIGHT}px;padding:2px;box-sizing:border-box;border:1px solid transparent;border-radius:${RADIUS_CONTROL}px;background:${T.fill}}
 .aun-card-seg button{min-width:0;border:none;border-radius:${RADIUS_XS}px;padding:0 2px;background:transparent;color:${T.label};font:600 11px/1 ${FONT_UI};cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -154,7 +156,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     node, root, rows: [], groups: {}, height: 0, widget: null,
     rowTop: new Map(), rowSpan: new Map(), autoHeight: null,
     disposed: false, byHand: false, socketed: [],
-    userHeight: false, applyingSize: false,
+    userHeight: false, fixedHeight: null, applyingSize: false, layoutChangedAt: 0,
   };
   node.__aunCard = state;
 
@@ -326,7 +328,10 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
       const button = el("button", "aun-card-group");
       button.type = "button";
       const glyph = el("span", "glyph", "▸");
-      button.append(glyph, el("span", "", row.label ?? row.group));
+      const name = el("span", "", row.label ?? row.group);
+      const summary = el("span", "aun-card-group-summary");
+      summary.style.display = "none";
+      button.append(glyph, name, summary);
       button.addEventListener("click", () => {
         node.properties ??= {};
         node.properties[groupProperty(row.group)] = !groupOpen(row.group);
@@ -335,6 +340,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
       entry.element = button;
       entry.header = true;
       entry.groupName = row.group;
+      entry.summary = summary;
       state.rows.push(entry);
       continue;
     }
@@ -408,7 +414,9 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
 
   const rowVisible = (entry, vals) => {
     const row = entry.row;
-    if (entry.header) return true;
+    // A group header can be mode-specific too (the Folder group only exists
+    // in folder mode).
+    if (entry.header) return typeof row.when !== "function" || row.when(vals);
     if (row.group && !groupOpen(row.group)) return false;
     if (typeof row.when === "function" && !row.when(vals)) {
       return entry.names.some((name) => widgetLinked(node, name));
@@ -439,27 +447,52 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     }
   };
 
-  function applyNodeSize() {
-    // Once the person has sized the node themselves (or a workflow restored
-    // its saved size), the card never resizes it again.
-    if (state.userHeight) return;
-    const width = Math.max(minWidth, Number(node.size?.[0]) || minWidth);
-    const floor = Number(node.computeSize?.()[1]) || state.height + WRAPPER_INSET;
+  function applyNodeSize(previousHeight = state.height) {
+    // A hand-set height is the person's: rows that appear may push the node
+    // taller, but when rows fold away the node goes back to the height they
+    // chose instead of staying stretched.
+    if (state.userHeight) {
+      if (state.fixedHeight > 0 && state.height < previousHeight) {
+        const width = Number(node.size?.[0]);
+        setNodeSize(Number.isFinite(width) && width > 0 ? width : minWidth, state.fixedHeight);
+      }
+      return;
+    }
+    const currentWidth = Number(node.size?.[0]) || minWidth;
+    // The card's floor is applied to a brand-new node only; a width the
+    // person dragged stays theirs.
+    const width = state.autoHeight === null ? Math.max(minWidth, currentWidth) : currentWidth;
+    const contentFloor = state.height + WRAPPER_INSET;
+    // Auto-size leaves a little room for the result preview; a hand-drag may
+    // go all the way down to the card itself (the resize floor).
+    const autoFloor = Math.max(Number(node.computeSize?.()[1]) || contentFloor, contentFloor + 120);
     const current = Number(node.size?.[1]) || 0;
     if (state.autoHeight === null) state.autoHeight = current;
-    if (Math.abs(current - floor) > 1) setNodeSize(width, floor);
-    state.autoHeight = floor;
-    if (width < minWidth) setNodeSize(minWidth, node.size?.[1] ?? floor);
+    if (Math.abs(current - autoFloor) > 1) setNodeSize(width, autoFloor);
+    state.autoHeight = autoFloor;
   }
 
   function refresh() {
     if (state.disposed) return;
     const vals = values();
     const visible = [];
+    // A group whose header is hidden takes its rows with it (the Folder
+    // group in single mode), whether it was open or closed.
+    const hiddenGroups = new Set();
     for (const entry of state.rows) {
-      const show = rowVisible(entry, vals);
+      const show = rowVisible(entry, vals)
+        && !(entry.row.group && hiddenGroups.has(entry.row.group));
       entry.element.classList.toggle("hidden", !show);
-      if (entry.header) entry.element.classList.toggle("open", groupOpen(entry.row.group));
+      if (entry.header) {
+        entry.element.classList.toggle("open", groupOpen(entry.row.group));
+        if (!show) hiddenGroups.add(entry.row.group);
+        if (entry.summary) {
+          const text = typeof entry.row.summary === "function" ? String(entry.row.summary(vals) ?? "") : "";
+          entry.summary.textContent = text;
+          entry.summary.title = text;
+          entry.summary.style.display = text ? "" : "none";
+        }
+      }
       if (!show) continue;
       visible.push(entry);
       if (entry.names.length) {
@@ -490,14 +523,16 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     state.groups = Object.fromEntries(rows.filter((row) => row.group).map((row) => [row.group, groupOpen(row.group)]));
     state.signature = JSON.stringify({ ...vals, groups: state.groups });
     if (height !== state.height) {
+      const previousHeight = state.height;
       state.height = height;
+      state.layoutChangedAt = performance.now();
       if (state.widget) {
         state.widget.computeSize = (width) => [
-          Math.max(minWidth, Number(width || node.size?.[0] || minWidth)),
+          Number(width || node.size?.[0] || minWidth),
           state.height + WRAPPER_INSET,
         ];
       }
-      applyNodeSize();
+      applyNodeSize(previousHeight);
       node.graph?.setDirtyCanvas?.(true, true);
     }
     node.widgets_dirty = true;
@@ -519,7 +554,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
   // otherwise size the panel itself from the DOM and ignore the card's rows.
   widget.computeLayoutSize = undefined;
   widget.computeSize = (width) => [
-    Math.max(minWidth, Number(width || node.size?.[0] || minWidth)),
+    Number(width || node.size?.[0] || minWidth),
     state.height + WRAPPER_INSET,
   ];
   state.widget = widget;
@@ -529,6 +564,23 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
       node.widgets.splice(index, 1);
       node.widgets.unshift(widget);
     }
+  }
+
+  // LiteGraph's computeSize stacks the output-slot rows on top of the widget
+  // height. With one card that fills the body, those rows are already drawn
+  // over the card, so adding their height reserves a phantom block (9 outputs
+  // ≈ 180px) that also becomes the resize floor. Share the space instead: the
+  // card's content and the slot column need the larger of the two.
+  const origComputeSize = typeof node.computeSize === "function" ? node.computeSize.bind(node) : null;
+  if (origComputeSize) {
+    node.computeSize = function (out) {
+      const size = origComputeSize(out);
+      const slotRows = Math.max(1, this.outputs?.length || 0);
+      const slotHeight = (Number(this.constructor?.slot_start_y) || 0)
+        + slotRows * (Number(globalThis.LiteGraph?.NODE_SLOT_HEIGHT) || 20);
+      size[1] = Math.max(state.height + WRAPPER_INSET, slotHeight) + 6;
+      return size;
+    };
   }
 
   // Hide the widgets the card mirrors.
@@ -570,15 +622,31 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
   }
 
   // A size the person set by hand is theirs: from then on mode changes and
-  // row folds only change what the card draws, never the node's size.
+  // row folds only change what the card draws, never the node's size. The
+  // marker is saved with the node, so it survives a workflow reload; a size
+  // the card chose itself stays free to shrink back when rows fold away.
+  // The check waits a beat, so a frontend layout reflow that lands on the
+  // content height is never taken for a manual resize.
+  let resizeTimer = null;
   const previousResize = node.onResize;
   node.onResize = function () {
     const result = previousResize?.apply(this, arguments);
     if (!state.applyingSize && !state.disposed) {
-      const height = Number(node.size?.[1]);
-      if (Number.isFinite(height) && (state.autoHeight === null || Math.abs(height - state.autoHeight) > 1)) {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (state.disposed) return;
+        // A resize that follows a row-layout change is the frontend fitting
+        // the card, not the person dragging the node.
+        if (performance.now() - (state.layoutChangedAt || 0) < 350) return;
+        const height = Number(node.size?.[1]);
+        const floor = Number(node.computeSize?.()[1]);
+        if (!Number.isFinite(height) || !Number.isFinite(floor)) return;
+        if (Math.abs(height - floor) <= 1) return;
         state.userHeight = true;
-      }
+        state.fixedHeight = height;
+        node.properties = node.properties || {};
+        node.properties._aunCardUserHeight = true;
+      }, 150);
     }
     return result;
   };
@@ -593,11 +661,19 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
         if (target) hideMirrored(target);
       }
       const savedHeight = Number(info?.size?.[1]);
-      // A saved size is the workflow's size: keep it exactly.
-      if (Number.isFinite(savedHeight) && savedHeight > 0) state.userHeight = true;
+      // Only a size the person fixed by hand is kept exactly.
+      state.userHeight = Boolean(node.properties?._aunCardUserHeight);
+      // A workflow's width is the person's; the card's floor is only for a
+      // brand-new node, so mark this as not-a-first-size before refresh.
+      if (Number.isFinite(savedHeight) && savedHeight > 0) state.autoHeight = savedHeight;
+      if (state.userHeight) {
+        state.fixedHeight = Number.isFinite(savedHeight) && savedHeight > 0
+          ? savedHeight
+          : (Number(node.size?.[1]) || null);
+      }
       refresh();
-      if (Number.isFinite(savedHeight) && savedHeight > (node.size?.[1] ?? 0)) {
-        setNodeSize(Math.max(minWidth, node.size?.[0] ?? minWidth), savedHeight);
+      if (state.userHeight && Number.isFinite(savedHeight) && savedHeight > (node.size?.[1] ?? 0)) {
+        setNodeSize(Number(node.size?.[0]) || minWidth, savedHeight);
       }
       state.autoHeight = Number(node.size?.[1]) || state.autoHeight;
       node.setDirtyCanvas?.(true, true);
@@ -609,6 +685,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
   node.onRemoved = function () {
     state.disposed = true;
     clearInterval(state.poll);
+    clearTimeout(resizeTimer);
     for (const entry of state.socketed) entry.restore();
     return previousRemoved?.apply(this, arguments);
   };

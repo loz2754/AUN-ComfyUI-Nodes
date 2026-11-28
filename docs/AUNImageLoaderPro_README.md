@@ -16,34 +16,36 @@ for the size it should come out at. It takes the card look from AusBoss's
 
 - **single** — pick a file from ComfyUI's input folder (subfolders show as
   `sub/folder/name.png`) or press **Load** to upload one. The arrows under the
-  picker step through the same list; the line beside them shows where the file
-  is (`14 / 212`) and the size it goes in at and comes out at
-  (`912 × 1632 → 1144 × 2048`).
-- **folder** — choose `list` (the folders in `predefined_paths.local.json`) or
-  `path` (type a full path), then how the next picture is picked:
+  picker step through the same list and the line beside them shows where the
+  file is (`14 / 212`). The file's name sits above the result preview, with the
+  size it goes in at and comes out at under it (`912 × 1632 → 1144 × 2048`).
+- **folder** — open **Folder** for the settings: choose `list` (the folders in
+  `predefined_paths.local.json`) or `path` (type a full path), then how the
+  next picture is picked. The closed header summarises the folder and batch
+  (`Women · next`).
 
 | Batch | What it does |
 |---|---|
 | `next` | next file each run, wrapping at the end |
 | `previous` | previous file each run |
 | `random` | any file |
-| `fixed` | the position(s) in **Positions / find**, first one only |
-| `range` | walks the positions in **Positions / find**, one per run |
-| `search` | filters the folder with **Positions / find**, then walks the matches |
+| `fixed` | the position(s) in **Range/Pattern**, first one only |
+| `range` | walks the positions in **Range/Pattern**, one per run |
+| `search` | filters the folder with **Range/Pattern**, then walks the matches |
 
-**Positions / find** takes comma-separated 1-based positions and ranges
+**Range/Pattern** takes comma-separated 1-based positions and ranges
 (`2,3,4-7,10`) for fixed/range, and for search: wildcards (`*`, `?`, `[]`),
 regex (`.*face.*`), plain text, or a name with a trailing-number range
 (`John [7-14]`, `John [1-5, 7-14]`). Separate alternatives with `;`
 (`Jane; John [7-14]`). Files are listed in human order (2 < 10 < 101).
 
-**All matches** (folder mode) outputs every match from `range`, `fixed` or
+**All matches** (inside **Folder**) outputs every match from `range`, `fixed` or
 `search` as a list — one picture per downstream execution — with matching
 filename, size and original-size lists.
 
 In folder mode the picture is only known at run time, so the live size line
 and before/after preview are shown for `single` only; the result preview under
-the node shows what was loaded, and the size row above **Size** shows the size
+the node shows what was loaded, and the size row above **More** shows the size
 and position the last run used (`300 × 200 → 512 × 512 · 1 / 4`).
 
 ## Size
@@ -80,7 +82,8 @@ picture bigger), **Filename words** (`max_num_words`), **Result preview**, and
 **Preview** off skips writing the preview file under the node.
 
 Once you resize the node by hand, changing modes or opening and closing
-**More** no longer changes its size.
+**More** or **Folder** leaves it at your height — a group may push it taller
+while open, but it returns to the size you chose when the group closes.
 
 ## The picture on the node
 
