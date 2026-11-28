@@ -4,6 +4,16 @@
 ## [Unreleased]
 
 ### Added
+
+### Changed
+
+### Fixed
+
+### Notes
+
+## [2.37.0] - 2026-11-28
+
+### Added
 - AUN Load Image Pro: the single-mode image picker is now searchable — a search field at the top of the list filters on any part of the file path (space-separated terms must all match), with arrow-key/Enter selection, the folder prefix dimmed, the current file marked, and a 400-row cap that points you at the search when the list is longer.
 - AUN Load Image Pro: a **Gallery** picker for folder mode. Point it at a folder, search the thumbnails and check the files to include; the selection filters the folder list, so `next`/`previous`/`random`/`fixed`/`range`/`search` and **All matches** run over the checked files. Thumbnails are served by a new local read-only route that returns small JPEGs only.
 
@@ -16,7 +26,6 @@
 - AUN Load Image Pro: with Gallery on and **search** mode, a pattern that matches none of the checked files now falls back to the gallery selection (with a console note) instead of stopping the run.
 
 ### Notes
-
 ## [2.36.1] - 2026-11-26
 
 ### Added
