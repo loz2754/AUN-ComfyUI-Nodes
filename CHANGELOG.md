@@ -8,6 +8,7 @@
 ### Changed
 
 ### Fixed
+- AUN Load Image Pro: **Collapse Connections** now frees the output-slot rows from the node's height floor (the dots share one anchor), and collapsing returns a hand-set node to its pinned height. A height now counts as hand-set only from a real corner drag — layout resizes can no longer overwrite it.
 
 ### Notes
 

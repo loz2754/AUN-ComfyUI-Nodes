@@ -729,6 +729,10 @@ function setupCollapse(node) {
 
   const isOn = () => Boolean(node.properties?.[PK]);
 
+  // Collapse changes the height floor (the dots share one anchor); ask the
+  // card to re-apply the node size, which honours a hand-set height.
+  const resetSize = () => node.__aunLoadImagePro?.resizeForLayout?.();
+
   const origGetOutputPos = typeof node.getOutputPos === "function" ? node.getOutputPos.bind(node) : null;
   const origGetInputPos = typeof node.getInputPos === "function" ? node.getInputPos.bind(node) : null;
   if (origGetOutputPos) {
@@ -765,6 +769,9 @@ function setupCollapse(node) {
 
   const toggle = () => {
     node.properties[PK] = !isOn();
+    // Only collapsing needs the size put back; showing connections may need
+    // the extra rows and must not rewrite a hand-set height.
+    if (isOn()) resetSize();
     node.graph?.setDirtyCanvas?.(true, true);
     syncCollapseVueLabels();
   };
@@ -800,6 +807,7 @@ function setupCollapse(node) {
   // Remote control from AUNCollapseConnectionsController.
   node.__aun_remoteCollapse = (next) => {
     node.properties[PK] = Boolean(next);
+    if (isOn()) resetSize();
     node.graph?.setDirtyCanvas?.(true, true);
     syncCollapseVueLabels();
   };

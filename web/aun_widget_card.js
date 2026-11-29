@@ -645,7 +645,7 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
     const contentFloor = state.height + WRAPPER_INSET;
     // Auto-size leaves a little room for the result preview; a hand-drag may
     // go all the way down to the card itself (the resize floor).
-    const autoFloor = Math.max(Number(node.computeSize?.()[1]) || contentFloor, contentFloor + 120);
+    const autoFloor = contentFloor + 120;
     const current = Number(node.size?.[1]) || 0;
     if (state.autoHeight === null) state.autoHeight = current;
     if (Math.abs(current - autoFloor) > 1) setNodeSize(width, autoFloor);
@@ -755,7 +755,10 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
   if (origComputeSize) {
     node.computeSize = function (out) {
       const size = origComputeSize(out);
-      const slotRows = Math.max(1, this.outputs?.length || 0);
+      // Collapsed connections draw every dot on one anchor, so the slot
+      // column only needs one row; shown connections need one per output.
+      const collapsed = Boolean(this.properties?.collapse_connections);
+      const slotRows = collapsed ? 1 : Math.max(1, this.outputs?.length || 0);
       const slotHeight = (Number(this.constructor?.slot_start_y) || 0)
         + slotRows * (Number(globalThis.LiteGraph?.NODE_SLOT_HEIGHT) || 20);
       size[1] = Math.max(state.height + WRAPPER_INSET, slotHeight) + 6;
@@ -811,23 +814,39 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
   const previousResize = node.onResize;
   node.onResize = function () {
     const result = previousResize?.apply(this, arguments);
-    if (!state.applyingSize && !state.disposed) {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        if (state.disposed) return;
-        // A resize that follows a row-layout change is the frontend fitting
-        // the card, not the person dragging the node.
-        if (performance.now() - (state.layoutChangedAt || 0) < 350) return;
-        const height = Number(node.size?.[1]);
-        const floor = Number(node.computeSize?.()[1]);
-        if (!Number.isFinite(height) || !Number.isFinite(floor)) return;
-        if (Math.abs(height - floor) <= 1) return;
+    if (state.applyingSize || state.disposed) return result;
+    const height = Number(node.size?.[1]);
+    // The canvas sets resizing_node for the whole corner drag. That is the
+    // reliable "the person sized this" signal, even when the drag stops on
+    // the minimum height.
+    if (app?.canvas?.resizing_node === node) {
+      if (Number.isFinite(height) && height > 0) {
         state.userHeight = true;
         state.fixedHeight = height;
         node.properties = node.properties || {};
         node.properties._aunCardUserHeight = true;
-      }, 150);
+        node.properties._aunCardHeight = height;
+      }
+      return result;
     }
+    // The classic canvas owns resizes and reports resizing_node (null when not
+    // dragging). Trust it alone: layout/computeSize resizes must never be
+    // mistaken for a hand-size.
+    if (app?.canvas && "resizing_node" in app.canvas) return result;
+    // Renderers without resizing_node: fall back to a settled comparison.
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (state.disposed) return;
+      if (performance.now() - (state.layoutChangedAt || 0) < 350) return;
+      const floor = Number(node.computeSize?.()[1]);
+      if (!Number.isFinite(height) || !Number.isFinite(floor)) return;
+      if (Math.abs(height - floor) <= 1) return;
+      state.userHeight = true;
+      state.fixedHeight = height;
+      node.properties = node.properties || {};
+      node.properties._aunCardUserHeight = true;
+      node.properties._aunCardHeight = height;
+    }, 150);
     return result;
   };
 
@@ -848,9 +867,10 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
       // brand-new node, so mark this as not-a-first-size before refresh.
       if (Number.isFinite(savedHeight) && savedHeight > 0) state.autoHeight = savedHeight;
       if (state.userHeight) {
-        state.fixedHeight = Number.isFinite(savedHeight) && savedHeight > 0
-          ? savedHeight
-          : (Number(node.size?.[1]) || null);
+        const stored = Number(node.properties?._aunCardHeight);
+        state.fixedHeight = Number.isFinite(stored) && stored > 0
+          ? stored
+          : (Number.isFinite(savedHeight) && savedHeight > 0 ? savedHeight : (Number(node.size?.[1]) || null));
       }
       refresh();
       if (state.userHeight && Number.isFinite(savedHeight) && savedHeight > (node.size?.[1] ?? 0)) {
@@ -883,5 +903,28 @@ export function mountCard(node, { rows, minWidth = 320, hide = [] } = {}) {
   }, 250);
 
   refresh();
-  return { refresh, root, state };
+  return {
+    refresh,
+    root,
+    state,
+    // Re-apply the node's size after something outside the card changes its
+    // content floor (Collapse Connections): a hand-set height wins, otherwise
+    // the card's auto height with its preview allowance.
+    resizeForLayout: () => {
+      const width = Number(node.size?.[0]) || minWidth;
+      const pinned = state.userHeight || Boolean(node.properties?._aunCardUserHeight);
+      const fixed = Number(state.fixedHeight) || Number(node.properties?._aunCardHeight);
+      const contentFloor = state.height + WRAPPER_INSET;
+      const target = pinned && fixed > 0 ? fixed : contentFloor + 120;
+      const settle = () => {
+        if (state.disposed) return;
+        const height = Number(node.size?.[1]);
+        if (!Number.isFinite(height) || Math.abs(height - target) > 1) setNodeSize(width, target);
+        node.graph?.setDirtyCanvas?.(true, true);
+      };
+      settle();
+      requestAnimationFrame(settle);
+      setTimeout(settle, 200);
+    },
+  };
 }
