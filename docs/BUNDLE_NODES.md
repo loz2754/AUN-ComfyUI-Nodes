@@ -13,6 +13,7 @@ Track of AUN nodes adapted to act as bundle setters (a `set` STRING input + a `b
 - **pin order**: the **Fields…** button opens a dialog that lists the output pins for drag-to-reorder. The order is stored as field names in `properties.aun_split_order`; fields the saved order does not mention keep the bundle's own order after the ordered ones. **Reset order** restores the bundle's own order in the dialog (the bundle resolves its fields; the saved order only rearranges them). Reordering snapshots each field's wires before renaming the pins and re-homes them with `node.connect()`, so a wire follows its field to the new pin (a link with no target node, such as a subgraph output, has its origin slot retargeted directly).
 - **hidden fields**: a tick box per row hides that field's output pin; the hidden names are stored in `properties.aun_split_hidden`. **Select all** clears them and **Select none** hides every field that has no connection. A connected pin cannot be hidden, and hiding removes pins only after the remaining wires have been re-homed.
 - **title**: while `get` is on with a name the title follows it (`Get <name>`). Double-clicking the title and typing another name makes it the node's own title — `customTitle()` only treats the default name and the exact `Get <current constant>` title as generated, so any other hand-typed title counts as the user's. Loading a workflow never re-derives the title (like KJ's Get nodes); it only notes an exact generated title in `properties.aun_split_generated_title`. The typed title is kept in `properties.aun_split_manual_title` (title-accessor watcher plus serialize-time save), so it survives constant changes and turning `get` off. Right-click → **Reset title** clears both and returns to the generated title.
+- **bypass and mute**: bypassed Split Bundle readers are put back in the prompt for that build, along with the packers they read, the way a bypassed Set still feeds its Get. A bundle chain through a bypassed group therefore keeps carrying its values, with each bypassed neighbour resolved by the frontend as usual. A **muted** node stays out, fields keep their pins and pack `None`. Ordinary setters (loaders, samplers, Save nodes) are never revived while bypassed: running them can load models or write files.
 
 Field names come from `aunBundleNames`; older AUN nodes still expose `obvpmBundleNames`, which is read as a fallback. OBVPM's Unbundle and KJ Get are optional readers if that pack is installed, not requirements.
 
@@ -25,7 +26,7 @@ Right-clicking a setter node (AUN, OBVPM's Bundle/Value Presets, or a KJ Set) of
 - **wireless**: **Sources…** lists every node output in the node's own graph; a picked output is injected as an ordinary `in_N` link when the prompt is built, so no wire is drawn. The prompt pass uses the executing node's id prefix, so a node inside a subgraph works; sources are limited to that graph (an output inside a child subgraph is reachable only through its instance node).
 - **wired**: ordinary `in_N` sockets. Both kinds share one slot pool: wired fields occupy the low slots (kept contiguous, one spare socket), wireless fields take the top slots; `names` and `plan` (hidden widgets) tell the server which slot feeds each name and which fields are switched off (`null` → `None`).
 - **stored model**: `properties.aun_bundle_fields` — one row per field (`kind`, `name`, `enabled`, and for wireless the source id/title/output). Wired rows carry the socket, so reordering rows changes only the bundle order, not which wire feeds a field.
-- **source resolution**: node id first, then a unique title match, then output name → index. Missing/muted/bypassed sources keep the field and pack `None`.
+- **source resolution**: node id first, then a unique title match, then output name → index. A missing or muted source keeps the field and packs `None`; a bypassed source is followed through its matching-type input, the same way ComfyUI passes a normal wire through a bypassed node, and only a dead-ended chain packs `None`.
 - **loops**: a wireless field is an implied dependency, so picking a node the bundle already feeds would make the prompt depend on itself. The Sources dialog refuses it (directly, or through a Split Bundle/Unbundle reading the bundle's `set` name) with the node named; the prompt pass also runs a cycle check after injecting every wireless link and raises a `ConstantRefusal` naming the field and source, instead of ComfyUI's bare circular-dependency error. Disabled fields are exempt.
 - **hooks**: `aunBundleNames` / `obvpmBundleNames`, `aunConstantWidget` / `obvpmConstantWidget` and the matching output getters, so Split Bundle and OBVPM readers treat it like any other setter. The `set` name drives the `Set <name>` title through the shared `applyGeneratedTitle`.
 
@@ -77,14 +78,28 @@ Wireless sources become real upstream dependencies and always execute — this n
 - `AUNKSamplerPlusV2` / `AUNKSamplerPlusv4` — bundle fields: `base_image`, `image_upscaled`, `latent_upscaled`, `both_upscaled`, `refined_image`, `latent`, `upscaled_type`
 - `AUNEmptyLatent` — bundle fields: `latent`, `width`, `height`, `seed`
 - `AUNWan22MoE` — bundle fields: `latent`, `image`
+- `AUNPathFilename` — bundle fields: `path`, `filename`
+- `AUNPathFilenameV2` — bundle fields: `path_filename`, `date_format`
+- `AUNPathFilenameVideo` — bundle fields: `path`, `filename`, `path_filename`
+- `AUNPathFilenameVideoV2` — bundle fields: `path_filename`, `date_format`
+- `AUNPathFilenameVideoResolved` — bundle fields: `path_filename`, `sidecar_text`
+- `AUNFilenameResolverPreviewV2` — bundle fields: `path_filename`, `sidecar_text`
+- `MainFolderManualName` — bundle fields: `MainFolder`, `Filename`, `name_mode`
+- `AUNSaveImage` — bundle fields: `filename`, `sidecar_text`
+- `AUNSaveVideo` / `AUNSaveVideoV2` — bundle fields: `images`, `sidecar_text`
+- `AUNH3BatchSplit` — bundle fields: `model`, `latent`
+- `AUNH3SplitVideoBatch` — bundle fields: `images`, `audio`
+- `AUNFloat` — bundle fields: `float`
 - `AUNInputsBasicSwitch` — bundle fields: `model`, `clip`, `vae`, `ckpt_name`, `sampler`, `scheduler`, `cfg`, `steps`, `latent`, `width`, `height`, `seed`, `batch_size`, `text`, `label`, `index`
 - `AUNSaveImageV2` — bundle fields: `filename`, `sidecar_text` (the `set` widget is hidden in Preview Mode)
 - `AUNSplitBundle` — the reader: one output per field, wired or by constant name. No pack required.
 
-## Next candidates (image family done; suggested next families)
+## Next candidates (path/filename + image/save done)
 
-- Image save / title preview nodes (`AUNSaveImage`, `AUNSaveImageV2`, `AUNTitleImagePreview`)
-- Text/prompt nodes (high value for bundle passing)
+- Settings / presets (`AUNKeywordFaceIDSettings`, `AUNKeywordPresetSelector`, `AUNPresetManager`, `AUNApplyPresetToNode`)
+- Random LoRA loaders (`AUNRandomLoraModelOnly`, `AUNRandomLoraModelOnlyMulti`)
+- Model name helpers (`AUNModelNamePass`, `AUNExtractModelName`, `AUNExtractPowerLoras`, `AUNModelShorten`)
+- Prompt/text nodes (high value for bundle passing)
 - Latent / inputs-adjacent nodes
 - Any multi-output node where get-by-name reduces wiring
 

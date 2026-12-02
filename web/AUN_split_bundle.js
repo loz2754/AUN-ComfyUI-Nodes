@@ -27,17 +27,22 @@ import {
 } from "./index.js";
 import {
   ConstantRefusal,
+  MODE_BYPASS,
+  MODE_NEVER,
   eachGraphLink,
   fieldsOf,
+  isBundleProducer,
   isNodeType,
   outputIsWired,
   pathToGraph,
   registerPromptPass,
+  registerPromptPrePass,
   resolveConstantSource,
   setNameOf,
   sourceOf,
   titleOf,
   visibleConstantNames,
+  walkGraphNodes,
   walkPromptNodes,
   wiredOutputNames,
 } from "./aun_bundle_constants.js";
@@ -771,17 +776,25 @@ function injectSplit(output, root) {
     if (!name) return;              // `get` on with no name: use the wire
 
     const source = resolveConstantSource(node, name);
+    // This node was bypassed on the canvas: keep the old quiet behaviour
+    // (pins stay, values empty) instead of refusing a run it was only
+    // revived for so the bypass chain could pass through.
+    const revived = revivedForPrompt.has(node);
+    const drop = () => {
+      delete inputs.bundle;
+    };
     if (source.error) {
+      if (revived) return drop();
       throw new ConstantRefusal(`Split Bundle: ${source.error}.`);
     }
     if (source.skipped) {
-      // Keep the pins, drop the values: muted/bispassed source.
-      delete inputs.bundle;
-      return;
+      // Keep the pins, drop the values: a muted source.
+      return drop();
     }
     const graph = source.graph ?? source.node?.graph;
     const path = pathToGraph(graph, node.graph);
     if (!path) {
+      if (revived) return drop();
       throw new ConstantRefusal(
         `Split Bundle: the constant '${name}' is set in a graph this node `
         + "cannot reach.",
@@ -789,6 +802,7 @@ function injectSplit(output, root) {
     }
     const id = [...path, source.node.id].join(":");
     if (!output[id]) {
+      if (revived) return drop();
       throw new ConstantRefusal(
         `Split Bundle: '${name}' resolves to '${titleOf(source.node)}', `
         + "which is not in the prompt.",
@@ -796,6 +810,77 @@ function injectSplit(output, root) {
     }
     inputs.bundle = [id, source.slot];
   });
+}
+
+// ── Bypassed bundle nodes: keep the chain readable ────────────────────
+
+/** Readers revived just for the prompt build in progress. */
+const revivedForPrompt = new Set();
+
+/** Follow virtual nodes (a Reroute, for example) to the real source. */
+function realSource(source, depth = 0) {
+  const node = source?.node;
+  if (!node || depth > 8 || !node.isVirtualNode) return source;
+  try {
+    const virtual = node.resolveVirtualOutput?.(source.slot ?? 0);
+    if (virtual?.node) {
+      return realSource({ node: virtual.node, slot: virtual.slot ?? 0 }, depth + 1);
+    }
+  } catch (err) {
+    /* use the wire as it is */
+  }
+  return source;
+}
+
+/**
+ * Bundle nodes behave like ComfyUI's Set/Get: bypassing one must not break
+ * the chain that carries its values. ComfyUI resolves bypassed wires only
+ * for nodes that are in the prompt, and a real node with a `*` output has
+ * no input to pass through, so a bypassed reader would cut the chain. Put
+ * bypassed readers back for this build, and the packers those readers read,
+ * then let the frontend resolve their bypassed neighbours normally.
+ *
+ * A muted node stays out (mute means off), and an ordinary setter is never
+ * revived because running it can load models or write files.
+ */
+function reviveBypassedBundleNodes(root) {
+  const restores = [];
+  const revived = new Set();
+
+  const revive = (node, reader = false) => {
+    if (!node || revived.has(node) || node.mode !== MODE_BYPASS) return;
+    revived.add(node);
+    restores.push([node, node.mode]);
+    node.mode = 0;                    // active for this prompt build only
+    if (reader) revivedForPrompt.add(node);
+  };
+
+  // 1. A bypassed reader must be in the prompt for the frontend to pass
+  //    its outputs through the group.
+  walkGraphNodes(root, (node) => {
+    if (isNodeType(node, NODE_TYPE)) revive(node, true);
+  });
+
+  // 2. A packer those readers read also has to be there. Active readers
+  //    count too, so a bypassed producer named from outside works.
+  walkGraphNodes(root, (node) => {
+    if (!isNodeType(node, NODE_TYPE) || node.mode === MODE_NEVER) return;
+    if (getMode(node) && constantName(node)) {
+      const source = resolveConstantSource(node, constantName(node));
+      if (isBundleProducer(source?.node)) revive(source.node);
+    }
+    const input = (node.inputs ?? []).find((item) => item?.name === "bundle");
+    const wired = input ? realSource(sourceOf(node, input)) : null;
+    if (isBundleProducer(wired?.node)) revive(wired.node);
+  });
+
+  return () => {
+    for (let i = restores.length - 1; i >= 0; i--) {
+      const [node, mode] = restores[i];
+      node.mode = mode;
+      revivedForPrompt.delete(node);
+    }
+  };
 }
 
 // ── UI ────────────────────────────────────────────────────────────────
@@ -901,6 +986,9 @@ app.registerExtension({
   name: "AUNNodes.SplitBundle",
 
   setup() {
+    registerPromptPrePass("Split Bundle bypass", (root) => {
+      return reviveBypassedBundleNodes(root);
+    });
     registerPromptPass("Split Bundle", (output, root) => {
       injectSplit(output, root);
     });

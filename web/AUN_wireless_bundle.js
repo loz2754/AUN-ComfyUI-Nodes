@@ -36,8 +36,9 @@ import {
   applyGeneratedTitle,
   eachGraphLink,
   isNodeType,
-  isOff,
+  pathToGraph,
   registerPromptPass,
+  resolveThroughBypass,
   sourceOf,
   titleOf,
   walkPromptNodes,
@@ -793,23 +794,53 @@ function injectBundle(output, root) {
     entry.inputs[NAMES_WIDGET] = rows.map((row) => row.name).join("\n");
     entry.inputs[PLAN_WIDGET] = JSON.stringify(plan);
 
+    // Wired fields keep their graph link, but ComfyUI resolves a bypassed
+    // source by the input's declared type. Bundle sockets are declared "*",
+    // so it cannot choose the right bypassed input. Resolve each wire here
+    // by the output's real type and write the resulting link.
     const prefix = execId.split(":").slice(0, -1);
+    for (const input of node.inputs ?? []) {
+      if (input?.link == null || !INPUT_RE.test(String(input.name ?? ""))) {
+        continue;
+      }
+      const source = sourceOf(node, input);
+      const resolved = source
+        ? resolveThroughBypass(source.node, source.slot) : null;
+      if (!resolved) {
+        delete entry.inputs[input.name];
+        continue;
+      }
+      if (resolved.node.graph !== node.graph) continue;  // leave the wire as built
+      const id = [...prefix, String(resolved.node.id)].join(":");
+      if (!output[id]) {
+        delete entry.inputs[input.name];
+        continue;
+      }
+      entry.inputs[input.name] = [id, resolved.slot];
+    }
+
     rows.forEach((row, index) => {
       if (row.kind !== "wireless" || !row.enabled) return;
       const slot = plan[index];
       if (slot == null) return;
 
+      // A bypassed source passes its matching input through, exactly like
+      // a normal wire, so follow the chain to the node still active.
       const source = resolveRowSource(node, row);
-      if (!source || isOff(source.node)) return;
+      const resolved = source
+        ? resolveThroughBypass(source.node, source.slot) : null;
+      if (!resolved) return;
 
-      const id = [...prefix, String(source.node.id)].join(":");
+      const path = pathToGraph(resolved.node.graph, node.graph);
+      if (!path) return;
+      const id = [...path, String(resolved.node.id)].join(":");
       if (!output[id]) return;
-      entry.inputs[`in_${slot}`] = [id, source.slot];
+      entry.inputs[`in_${slot}`] = [id, resolved.slot];
       injected.push({
         entryId: execId,
         field: row.name,
         sourceId: id,
-        sourceTitle: titleOf(source.node),
+        sourceTitle: titleOf(resolved.node),
       });
     });
   });
@@ -875,26 +906,27 @@ app.registerExtension({
 
     // Tracing asks where each field really comes from. Same entry shape as
     // Merge Bundles' plan, so the shared tracer can draw either producer.
+    // A bypassed source resolves to the node that still supplies the value.
     proto.aunBundleFieldEntries = function () {
       return rawFields(this).map((row) => {
-        let source = null;
+        let hit = null;
         if (row.kind === "wired") {
           const input = wiredInputs(this)[row.socket - 1]?.input;
-          const hit = input ? sourceOf(this, input) : null;
-          if (hit) source = { node: hit.node, slot: hit.slot };
+          hit = input ? sourceOf(this, input) : null;
         } else {
-          const hit = resolveRowSource(this, row);
-          if (hit) source = { node: hit.node, slot: hit.slot };
+          hit = resolveRowSource(this, row);
         }
+        const source = hit
+          ? resolveThroughBypass(hit.node, hit.slot) : null;
         return {
           final: [row.name],
           source,
           constant: null,
           input: row.kind === "wired" ? `in_${row.socket}` : "no wire",
-          skipped: !!(source && isOff(source.node)),
+          skipped: !!hit && !source,
           disabled: row.enabled === false,
           wireless: row.kind !== "wired",
-          error: source
+          error: hit
             ? undefined
             : (row.kind === "wired"
               ? "nothing is wired into this slot"

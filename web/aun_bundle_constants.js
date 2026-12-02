@@ -59,6 +59,22 @@ export function allGraphs(graph = rootGraph(), seen = new Set(), out = []) {
   return out;
 }
 
+/**
+ * Visit every node in `root` and its subgraphs. A subgraph whose instance
+ * node is off (muted or bypassed) is not in the prompt, so its contents are
+ * skipped too.
+ */
+export function walkGraphNodes(root, visit) {
+  const walk = (graph, depth) => {
+    if (!graph || depth > MAX_GRAPH_DEPTH) return;
+    for (const node of nodesOf(graph)) {
+      visit(node, graph);
+      if (node?.subgraph && !isOff(node)) walk(node.subgraph, depth + 1);
+    }
+  };
+  walk(root ?? rootGraph(), 0);
+}
+
 /** `graph` then each graph that instances it, up to the root. */
 export function graphChain(graph) {
   const root = rootGraph();
@@ -117,6 +133,37 @@ export function sourceOf(node, input) {
   return origin ? { node: origin, slot: link.origin_slot ?? 0 } : null;
 }
 
+/**
+ * Follow a value through bypassed nodes to the active node that really
+ * supplies it, the way ComfyUI resolves a wire out of a bypassed node: a
+ * bypass passes its matching-type input through, recursively. Muting stops
+ * the chain. Null when the chain is muted or dead-ended.
+ */
+export function resolveThroughBypass(node, slot, depth = 0) {
+  if (!node || depth > MAX_GRAPH_DEPTH) return null;
+
+  if (node.isVirtualNode) {
+    try {
+      const virtual = node.resolveVirtualOutput?.(slot ?? 0);
+      return virtual?.node
+        ? resolveThroughBypass(virtual.node, virtual.slot ?? 0, depth + 1)
+        : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  if (!isOff(node)) return { node, slot: slot ?? 0 };
+  if (node.mode === MODE_NEVER) return null;
+
+  const type = String(node.outputs?.[slot]?.type ?? "");
+  const linked = (node.inputs ?? []).filter((input) => input?.link != null);
+  const input = linked.find((item) => String(item.type ?? "") === type)
+    ?? linked.find((item) => String(item.type ?? "") === "*" || type === "*");
+  const up = input ? sourceOf(node, input) : null;
+  return up ? resolveThroughBypass(up.node, up.slot, depth + 1) : null;
+}
+
 export function linesOf(text) {
   return String(text ?? "")
     .split(/\r?\n/)
@@ -130,6 +177,19 @@ export function titleOf(node) {
 
 export function isOff(node) {
   return node?.mode === MODE_NEVER || node?.mode === MODE_BYPASS;
+}
+
+/**
+ * A node that only packs a bundle into a plain dict, so it is safe to put
+ * in a prompt even when the user bypassed it. Ordinary setters (loaders,
+ * samplers, Save nodes) are not producers: running one while bypassed can
+ * load models or write files, so they stay out of the prompt.
+ */
+export function isBundleProducer(node) {
+  if (!node) return false;
+  if (typeof node.aunBundleFieldEntries === "function") return true;
+  const type = String(node.type ?? node.comfyClass ?? "");
+  return type === "AUNWirelessBundle" || type === "AUNMergeBundles";
 }
 
 export function isNodeType(node, type) {
@@ -399,6 +459,7 @@ export function visibleConstantNames(node) {
 
 // ── Prompt pass ───────────────────────────────────────────────────────
 
+const promptPrePasses = [];
 const promptPasses = [];
 /** output object -> passes already applied to it */
 const passRuns = new WeakMap();
@@ -430,10 +491,29 @@ function wrapCurrent() {
   if (!cur || typeof cur !== "function" || cur.__aunPromptPass) return;
   const base = cur;
   const wrapped = async function (...args) {
-    const result = await base.apply(this, args);
     const root = args[0]?.serialize ? args[0] : rootGraph();
-    runPasses(result?.output ?? null, root);
-    return result;
+    const restores = [];
+    try {
+      for (const pass of promptPrePasses) {
+        try {
+          const restore = pass.fn(root);
+          if (typeof restore === "function") restores.push(restore);
+        } catch (err) {
+          console.error(`[AUN] ${pass.name} (before prompt):`, err);
+        }
+      }
+      const result = await base.apply(this, args);
+      runPasses(result?.output ?? null, root);
+      return result;
+    } finally {
+      for (let i = restores.length - 1; i >= 0; i--) {
+        try {
+          restores[i]();
+        } catch (err) {
+          console.error("[AUN] prompt pre-pass restore failed:", err);
+        }
+      }
+    }
   };
   wrapped.__aunPromptPass = true;
   _graphToPrompt = wrapped;
@@ -461,6 +541,16 @@ queueMicrotask(wrapCurrent);
  */
 export function registerPromptPass(name, fn, options = {}) {
   promptPasses.push({ name, fn, repeat: options.repeat === true });
+  wrapCurrent();
+}
+
+/**
+ * Register a pass that runs before the prompt is built. It may return a
+ * restore callback for any temporary state change; restores run after the
+ * post-passes, even when the build throws.
+ */
+export function registerPromptPrePass(name, fn) {
+  promptPrePasses.push({ name, fn });
   wrapCurrent();
 }
 
