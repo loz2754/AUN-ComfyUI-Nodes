@@ -8,6 +8,20 @@
 ### Changed
 
 ### Fixed
+
+### Notes
+
+## [2.38.0] - 2026-12-02
+
+### Added
+- `AUNFloat`: a simple FLOAT node with optional min/max, step and decimals settings behind a Settings toggle, plus bundle (`set`/`bundle`) support.
+- Bundle (`set`/`bundle`) support for the path/filename family: `AUNPathFilename`, `AUNPathFilenameV2`, `AUNPathFilenameVideo`, `AUNPathFilenameVideoV2`, `AUNPathFilenameVideoResolved`, `AUNFilenameResolverPreviewV2`, `MainFolderManualName`.
+- Bundle (`set`/`bundle`) support for the image/save family: `AUNSaveImage`, `AUNSaveVideo`, `AUNSaveVideoV2`, `AUNH3BatchSplit`, `AUNH3SplitVideoBatch`.
+
+### Changed
+
+### Fixed
+- Bundle nodes: a bypassed group no longer cuts a bundle chain. Bypassed Split Bundle readers, and the Wireless Bundle / Merge Bundles packers they read, are put back in the prompt for that build (muted and ordinary setters are left alone), so the frontend resolves the group's bypassed neighbours as usual and a downstream VAE Decode receives the active latent instead of `None`. Wireless Bundle fields also follow a bypassed source through its matching input.
 - AUN Load Image Pro: **Collapse Connections** now frees the output-slot rows from the node's height floor (the dots share one anchor), and collapsing returns a hand-set node to its pinned height. A height now counts as hand-set only from a real corner drag — layout resizes can no longer overwrite it.
 
 ### Notes
