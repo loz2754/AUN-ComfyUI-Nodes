@@ -2,6 +2,7 @@ import os
 import datetime
 import folder_paths
 import comfy.sd
+from .aun_bundle_shared import BUNDLE
 
 class AUNPathFilename:
     def __init__(self):
@@ -33,11 +34,12 @@ class AUNPathFilename:
             },
             "optional": {
                 "batch_size": ("INT", {"default": 1, "min": 1, "max": 1000, "step": 1, "tooltip": "The batch size for the output."}),
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
             },
         }
-    DESCRIPTION = "Legacy image path/filename builder for existing workflows. Generates a file path and filename from various components and placeholders, when saving images. Use Path/Filename V2 for new workflows."
-    RETURN_TYPES = ("STRING", "STRING")
-    RETURN_NAMES = ("path", "filename")
+    DESCRIPTION = "Legacy image path/filename builder for existing workflows. Generates a file path and filename from various components and placeholders, when saving images. Use Path/Filename V2 for new workflows. Set the 'set' widget to a constant name to expose all outputs as an OBVPM bundle constant."
+    RETURN_TYPES = ("STRING", "STRING", BUNDLE)
+    RETURN_NAMES = ("path", "filename", "bundle")
     FUNCTION = "generate_path"
     CATEGORY = "AUN Nodes/File Management"
 
@@ -63,6 +65,7 @@ class AUNPathFilename:
         Labels,
         batch_size,
         delimiter,
+        set="",
     ):
 
         Name = name
@@ -133,7 +136,8 @@ class AUNPathFilename:
         # Use os.path.join to construct the final path
         path = os.path.join(*path_parts)
 
-        return (path, filename)
+        bundle = {"path": path, "filename": filename}
+        return (path, filename, bundle)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

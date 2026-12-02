@@ -23,6 +23,7 @@ from .model_utils import (
     SCHEDULER_SHORT_NAMES,
     LORA_SHORT_NAMES,
 )
+from .aun_bundle_shared import BUNDLE
 from .aun_lora_extraction_shared import (
     BASIC_LORA_TARGET_NAMES,
     STACK_LORA_NODE_NAMES,
@@ -602,16 +603,17 @@ class AUNSaveImage:
                     "Save to file - text",
                     "Save to file - json"
                 ], {"default": "Output text", "tooltip": "Sidecar output format and file saving: choose Output (text/json) or also Save to file (text/json)."}),
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
             },
             "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
         }
 
-    RETURN_TYPES = ("STRING", "STRING")
-    RETURN_NAMES = ("filename", "sidecar_text")
+    RETURN_TYPES = ("STRING", "STRING", BUNDLE)
+    RETURN_NAMES = ("filename", "sidecar_text", "bundle")
     FUNCTION = "save_files"
     OUTPUT_NODE = True
     CATEGORY = "AUN Nodes/Deprecated/Image"
-    DESCRIPTION = "Legacy image saver for workflows that provide separate path and filename inputs. Supports advanced filename customization, metadata embedding, and LoRA tracking via selected_lora input. Use Save Image V2 for new single path_filename workflows. Right-click -> \"Preview Mode\" or double-click to hide all widgets and focus on the image preview."
+    DESCRIPTION = "Legacy image saver for workflows that provide separate path and filename inputs. Supports advanced filename customization, metadata embedding, and LoRA tracking via selected_lora input. Use Save Image V2 for new single path_filename workflows. Right-click -> \"Preview Mode\" or double-click to hide all widgets and focus on the image preview. Set the 'set' widget to a constant name to expose filename/sidecar_text as an OBVPM bundle constant."
 
     def _get_model_hash(self, modelname):
         """Calculates the SHA256 hash of the model file."""
@@ -985,7 +987,8 @@ class AUNSaveImage:
             except Exception:
                 sidecar_text = ""
 
-            result: Dict[str, Any] = {"result": (final_return_prefix, sidecar_text)}
+            bundle = {"filename": final_return_prefix, "sidecar_text": sidecar_text}
+            result: Dict[str, Any] = {"result": (final_return_prefix, sidecar_text, bundle)}
             if preview == "enabled":
                 if not preview_only:
                     subfolder = os.path.normpath(full_path_pattern)
@@ -1000,7 +1003,7 @@ class AUNSaveImage:
 
         except Exception as e:
             print(f"Error in AUNSaveImage: {e}")
-            return {"ui": {"images": []}, "result": (None,)}
+            return {"ui": {"images": []}, "result": (None, "", {"filename": "", "sidecar_text": ""})}
 
     def save_images_to_disk(self, images, output_path, filename_prefix, comment, extension, prompt, extra_pnginfo,
                             sidecar_format: str = "text",

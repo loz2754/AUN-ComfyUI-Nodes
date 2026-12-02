@@ -18,6 +18,7 @@ from .misc import (
 
 import copy
 import json
+from .aun_bundle_shared import BUNDLE
 import math
 import random
 import re
@@ -125,6 +126,7 @@ class AUNSaveVideo():
                     "Save to file (text)",
                     "Save to file (json)",
                 ], {"default": "Output only (text)", "tooltip": "Choose how to export sidecar info: Output only (text/json) returns it via node output; Save to file (text/json) also writes a .txt/.json next to the video."}),
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
                 
             },
             "hidden": {
@@ -133,14 +135,15 @@ class AUNSaveVideo():
             },
         }
 
-    RETURN_TYPES = ("IMAGE", "STRING")
-    RETURN_NAMES = ("images", "sidecar_text")
+    RETURN_TYPES = ("IMAGE", "STRING", BUNDLE)
+    RETURN_NAMES = ("images", "sidecar_text", "bundle")
     OUTPUT_NODE = True
     FUNCTION = "combine_video"
     CATEGORY = "AUN Nodes/Deprecated/Video"
     DESCRIPTION = (
         "Legacy video saver for workflows using the current filename_format input. Supports %token% filename placeholders and %token placeholders. Combine image frames into an animated image or video. Empty inputs yield empty replacements."
-        "Example: %model_short%_steps-%steps%_cfg-%cfg%_seed-%seed%_%loras%. Use AUNSaveVideoV2 for new single path_filename workflows."
+        "Example: %model_short%_steps-%steps%_cfg-%cfg%_seed-%seed%_%loras%. Use AUNSaveVideoV2 for new single path_filename workflows. "
+        "Set the 'set' widget to a constant name to expose images/sidecar_text as an OBVPM bundle constant."
     )
 
     @staticmethod
@@ -906,6 +909,7 @@ class AUNSaveVideo():
     sidecar_format="none",
         date_format="%Y-%m-%d",
         prompt=None,
+        set="",
     ):
 
         AUNSaveVideo._ensure_optional_dependencies()
@@ -1409,4 +1413,5 @@ class AUNSaveVideo():
                     f.write(sidecar_text)
         except Exception:
             pass
-        return {"ui": {"images": previews}, "result": (images, sidecar_text)}
+        bundle = {"images": images, "sidecar_text": sidecar_text}
+        return {"ui": {"images": previews}, "result": (images, sidecar_text, bundle)}

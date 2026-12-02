@@ -1,5 +1,7 @@
 import torch
 
+from .aun_bundle_shared import BUNDLE
+
 
 def _nested_tensor(parts):
     """Build a comfy NestedTensor.
@@ -103,7 +105,8 @@ class AUNH3BatchSplit:
         "a batch of images while every item still gets its own noise from the KSampler seed. "
         "Per-item input, timestep, conditioning tensors and cond_or_uncond labels are sliced to match. "
         "Use the MiniMax H3 Split Video Batch node after the video decode to turn the batch back into "
-        "one clip per item. Batch size 1 passes the model and latent through unchanged."
+        "one clip per item. Batch size 1 passes the model and latent through unchanged. "
+        "Set the 'set' widget to a constant name to expose model/latent as an OBVPM bundle constant."
     )
 
     @classmethod
@@ -122,15 +125,18 @@ class AUNH3BatchSplit:
                     "max": 64,
                     "tooltip": "Images per run. Each gets its own noise from the KSampler seed.",
                 }),
-            }
+            },
+            "optional": {
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
+            },
         }
 
-    RETURN_TYPES = ("MODEL", "LATENT")
-    RETURN_NAMES = ("model", "latent")
+    RETURN_TYPES = ("MODEL", "LATENT", BUNDLE)
+    RETURN_NAMES = ("model", "latent", "bundle")
     FUNCTION = "apply"
     CATEGORY = "AUN Nodes/Video"
 
-    def apply(self, model, latent, batch_size):
+    def apply(self, model, latent, batch_size, set=""):
         m = model.clone()
         existing_wrapper = m.model_options.get("model_function_wrapper")
         new_wrapper = make_split_wrapper(existing_wrapper)
@@ -155,7 +161,8 @@ class AUNH3BatchSplit:
         else:
             new_latent = latent
 
-        return (m, new_latent)
+        bundle = {"model": m, "latent": new_latent}
+        return (m, new_latent, bundle)
 
 
 class AUNH3SplitVideoBatch:
@@ -164,7 +171,8 @@ class AUNH3SplitVideoBatch:
         "VHS Video Combine writes a separate file for each, each with its own audio. "
         "Every output is a list, so the list is expanded one clip at a time. Set batch_size to the "
         "same value used on the MiniMax H3 Batch node, or leave it at 0 to read the clip count from "
-        "the connected audio batch. The frame count must divide evenly by the clip count."
+        "the connected audio batch. The frame count must divide evenly by the clip count. "
+        "Set the 'set' widget to a constant name to expose images/audio as an OBVPM bundle constant."
     )
 
     @classmethod
@@ -185,16 +193,17 @@ class AUNH3SplitVideoBatch:
                 "audio": ("AUDIO", {
                     "tooltip": "Optional batched audio matching the video batch. When batch_size is 0 its batch count sets the number of clips; a single-batch audio is reused for every clip.",
                 }),
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
             },
         }
 
-    RETURN_TYPES = ("IMAGE", "AUDIO")
-    RETURN_NAMES = ("images", "audio")
-    OUTPUT_IS_LIST = (True, True)
+    RETURN_TYPES = ("IMAGE", "AUDIO", BUNDLE)
+    RETURN_NAMES = ("images", "audio", "bundle")
+    OUTPUT_IS_LIST = (True, True, False)
     FUNCTION = "split"
     CATEGORY = "AUN Nodes/Video"
 
-    def split(self, images, batch_size, audio=None):
+    def split(self, images, batch_size, audio=None, set=""):
         n = batch_size
         if n == 0:
             n = audio["waveform"].shape[0] if audio is not None else 1
@@ -219,7 +228,8 @@ class AUNH3SplitVideoBatch:
             else:
                 raise ValueError(f"audio batch {w.shape[0]} does not match {n} clips")
 
-        return (image_list, audio_list)
+        bundle = {"images": image_list, "audio": audio_list}
+        return (image_list, audio_list, bundle)
 
 
 NODE_CLASS_MAPPINGS = {

@@ -10,6 +10,7 @@ from .model_utils import (
 )
 from .misc import get_clean_filename, convert_relative_comfyui_path_to_full_path
 from .AUNSaveImage_helpers import extract_loras, merge_selected_lora_input
+from .aun_bundle_shared import BUNDLE
 
 def _sanitize_token_str(value: str) -> str:
     if value is None:
@@ -69,6 +70,7 @@ class AUNPathFilenameVideoResolved:
                     "Save to file (text)",
                     "Save to file (json)",
                 ], {"default": "Output only (text)", "tooltip": "Choose sidecar output format. 'Save to file' writes the .txt/.json into ComfyUI's output folder next to the output; the node always returns the sidecar text as its fourth output."}),
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
             },
                 "hidden": {
                     "prompt": "PROMPT",
@@ -76,14 +78,15 @@ class AUNPathFilenameVideoResolved:
                 },
         }
 
-    RETURN_TYPES = ("STRING", "STRING",)
-    RETURN_NAMES = ("path_filename", "sidecar_text",)
+    RETURN_TYPES = ("STRING", "STRING", BUNDLE)
+    RETURN_NAMES = ("path_filename", "sidecar_text", "bundle")
     FUNCTION = "generate_path"
     CATEGORY = "AUN Nodes/File Management"
     DESCRIPTION = (
         "Build a folder path and a filename for AUN Save Video with resolved values. Path = MainFolder/(optional date)/SubfolderA/SubfolderB. "
     "Filename is joined by the delimiter from: (auto/manual name), optional prefixes, actual token values (model/sampler/... formatted), and optional suffixes. "
-    "The sidecar records all LoRAs found in the workflow (including AUNLoRAsByPromptIndex when its prompt_index is a literal) plus any wired 'selected LoRAs' input."
+    "The sidecar records all LoRAs found in the workflow (including AUNLoRAsByPromptIndex when its prompt_index is a literal) plus any wired 'selected LoRAs' input. "
+    "Set the 'set' widget to a constant name to expose all outputs as an OBVPM bundle constant."
     )
 
     def generate_path(self, **kwargs):
@@ -339,7 +342,8 @@ class AUNPathFilenameVideoResolved:
                 # Do not fail node on inability to write; keep returning sidecar text
                 pass
 
-        return (path_filename, sidecar_text,)
+        bundle = {"path_filename": path_filename, "sidecar_text": sidecar_text}
+        return (path_filename, sidecar_text, bundle)
 
 NODE_CLASS_MAPPINGS = {"AUNPathFilenameVideoResolved": AUNPathFilenameVideoResolved,
                     }

@@ -4,6 +4,7 @@ from datetime import datetime
 
 from .AUNPathFilenameVideo import AUNPathFilenameVideo
 from .aun_path_filename_shared import build_path, crop_name
+from .aun_bundle_shared import BUNDLE
 
 
 class AUNPathFilenameVideoV2:
@@ -38,11 +39,11 @@ class AUNPathFilenameVideoV2:
             "optional": dict(legacy.get("optional", {})),
         }
 
-    RETURN_TYPES = ("STRING", "STRING")
-    RETURN_NAMES = ("path_filename", "date_format")
+    RETURN_TYPES = ("STRING", "STRING", BUNDLE)
+    RETURN_NAMES = ("path_filename", "date_format", "bundle")
     FUNCTION = "generate_path_v2"
     CATEGORY = "AUN Nodes/File Management"
-    DESCRIPTION = "Recommended video path/filename builder for new workflows. Returns path_filename plus date_format for direct use with Save Video V2."
+    DESCRIPTION = "Recommended video path/filename builder for new workflows. Returns path_filename plus date_format for direct use with Save Video V2. Set the 'set' widget to a constant name to expose all outputs as an OBVPM bundle constant."
 
     @staticmethod
     def _normalize_date_format(fmt: str) -> str:
@@ -106,7 +107,8 @@ class AUNPathFilenameVideoV2:
         path = build_path(main_folder, date_subfolder, subfolder_a, subfolder_b, current_date=current_date)
         filename = delimiter.join([part for part in name_parts if part not in (None, "")])
         path_filename = os.path.join(path, filename) if path else filename
-        return (path_filename, date_format)
+        bundle = {"path_filename": path_filename, "date_format": date_format}
+        return (path_filename, date_format, bundle)
 
 
 NODE_CLASS_MAPPINGS = {"AUNPathFilenameVideoV2": AUNPathFilenameVideoV2}

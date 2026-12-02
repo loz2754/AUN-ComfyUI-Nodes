@@ -19,6 +19,7 @@ ComfyUI custom node pack (Python + JS). Nodes are discovered at ComfyUI startup;
 
 ## Node class conventions
 
+- **All new nodes are OBVPM set candidates by default.** Include an optional `set` STRING input and a `bundle` (`OBVPM_BUNDLE`) output exposing the node's outputs, unless the node is explicitly excluded (e.g. a pure UI helper with no outputs). See `docs/BUNDLE_NODES.md` for the pattern.
 - All `INPUT_TYPES` entries must include a `tooltip` string. The audit tool flags missing tooltips.
 - Use `AlwaysEqualProxy("*")` (from this repo) for wildcard types, not bare `"*"` strings.
 - `OUTPUT_NODE = True` when the node returns `ui` dict data.

@@ -48,6 +48,7 @@ class AUNSaveVideoV2(AUNSaveVideo):
                 "tooltip": "Date format used for %date% and %time% placeholders in path_filename. Explicit %date:<format>% and %time:<format>% placeholders override this per token.",
             },
             ),
+            "set": legacy_optional["set"],
         }
         hidden = dict(legacy.get("hidden", {}))
         return {
@@ -61,7 +62,7 @@ class AUNSaveVideoV2(AUNSaveVideo):
     OUTPUT_NODE = True
     FUNCTION = "combine_video_v2"
     CATEGORY = "AUN Nodes/Deprecated/Video"
-    DESCRIPTION = "Recommended video saver for new workflows. Combine image frames into an animated image or video. Supports %token% filename placeholders and %token placeholders. Empty inputs yield empty replacements.Example: %model_short%_steps-%steps%_cfg-%cfg%_seed-%seed%_%loras%."
+    DESCRIPTION = "Recommended video saver for new workflows. Combine image frames into an animated image or video. Supports %token% filename placeholders and %token placeholders. Empty inputs yield empty replacements.Example: %model_short%_steps-%steps%_cfg-%cfg%_seed-%seed%_%loras%. Set the 'set' widget to a constant name to expose images/sidecar_text as an OBVPM bundle constant."
 
     @staticmethod
     def _normalize_date_format(fmt: str) -> str:

@@ -6,6 +6,7 @@ import folder_paths
 from .aun_path_filename_shared import format_resolved_tokens, resolve_template, split_path_filename
 from .model_utils import get_short_name as get_model_short_name, get_sampler_short_name, get_scheduler_short_name
 from .AUNSaveVideo import AUNSaveVideo
+from .aun_bundle_shared import BUNDLE
 
 
 def _format_sidecar(rec: dict, fmt: str) -> str:
@@ -97,6 +98,7 @@ class AUNFilenameResolverPreviewV2:
                 "height": ("INT", {"default": 0, "min": 0, "tooltip": "(Video) Output frame height in pixels."}),
                 "count": ("INT", {"default": 1, "min": 1, "tooltip": "(Video) Number of frames in the output."}),
                 "batch_num": ("INT", {"default": 1, "min": 1, "tooltip": "(Image) Batch number appended to filenames."}),
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
             },
             "hidden": {
                 "prompt": "PROMPT",
@@ -104,11 +106,11 @@ class AUNFilenameResolverPreviewV2:
             },
         }
 
-    RETURN_TYPES = ("STRING", "STRING")
-    RETURN_NAMES = ("path_filename", "sidecar_text")
+    RETURN_TYPES = ("STRING", "STRING", BUNDLE)
+    RETURN_NAMES = ("path_filename", "sidecar_text", "bundle")
     FUNCTION = "resolve_v2"
     CATEGORY = "AUN Nodes/File Management"
-    DESCRIPTION = "Acts as a bridge between AUNPathFilename nodes and standard save image/video nodes (if not using AUNSaveImage or AUNSaveVideo). Accepts a single path_filename input and returns a resolved path_filename."
+    DESCRIPTION = "Acts as a bridge between AUNPathFilename nodes and standard save image/video nodes (if not using AUNSaveImage or AUNSaveVideo). Accepts a single path_filename input and returns a resolved path_filename. Set the 'set' widget to a constant name to expose all outputs as an OBVPM bundle constant."
 
     def resolve_v2(self, path_filename, **kwargs):
         path, filename_template = split_path_filename(path_filename)
@@ -306,7 +308,8 @@ class AUNFilenameResolverPreviewV2:
             except Exception:
                 pass
 
-        return (path_filename, sidecar_text)
+        bundle = {"path_filename": path_filename, "sidecar_text": sidecar_text}
+        return (path_filename, sidecar_text, bundle)
 
 
 NODE_CLASS_MAPPINGS = {"AUNFilenameResolverPreviewV2": AUNFilenameResolverPreviewV2}

@@ -21,6 +21,7 @@ from .AUNEmptyLatent import AUNEmptyLatent
 from .AUNExtractModelName import AUNExtractModelName
 from .AUNExtractPowerLoras import AUNExtractPowerLoras
 from .AUNExtractWidgetValue import AUNExtractWidgetValue
+from .AUNFloat import AUNFloat
 from .AUNModelNamePass import AUNModelNamePass
 from .AUNModelShorten import AUNModelShorten
 from .AUNLoraLoaderModelOnlyFromString import AUNLoraLoaderModelOnlyFromString
@@ -136,6 +137,7 @@ NODE_CLASS_MAPPINGS = {
     "AUNExtractModelName": AUNExtractModelName,
     "AUNExtractPowerLoras": AUNExtractPowerLoras,
     "AUNExtractWidgetValue": AUNExtractWidgetValue,
+    "AUNFloat": AUNFloat,
     "AUNModelNamePass": AUNModelNamePass,
     "AUNModelShorten": AUNModelShorten,
     "AUNLoraLoaderModelOnlyFromString": AUNLoraLoaderModelOnlyFromString,
@@ -250,6 +252,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "AUNExtractModelName": "Extract Model Name",
     "AUNExtractPowerLoras": "Extract Power LoRAs",
     "AUNExtractWidgetValue": "Extract Widget Value",
+    "AUNFloat": "AUN Float",
     "AUNModelNamePass": "Model Name Pass",
     "AUNModelShorten": "Model Name Shorten",
     "AUNLoraLoaderModelOnlyFromString": "LoRA Loader Model Only (String)",

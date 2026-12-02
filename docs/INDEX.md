@@ -16,6 +16,7 @@ Generated list of documentation files under `docs/`.
 - [AUNExtractModelName](./AUNExtractModelName_README.md)
 - [AUNExtractPowerLoras](./AUNExtractPowerLoras_README.md)
 - [AUNExtractWidgetValue](./AUNExtractWidgetValue_README.md)
+- [AUNFloat](./AUNFloat_README.md)
 - [AUNGraphScraper](./AUNGraphScraper_README.md)
 - [AUNGetActiveNodeTitle](./AUNGetActiveNodeTitle_README.md)
 - [AUNGetConnectedNodeTitles](./AUNGetConnectedNodeTitles_README.md)

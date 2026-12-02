@@ -2,6 +2,7 @@ import os
 import datetime
 
 from .aun_path_filename_shared import crop_name
+from .aun_bundle_shared import BUNDLE
 
 class AUNPathFilenameVideo:
 
@@ -41,17 +42,19 @@ class AUNPathFilenameVideo:
             },
             "optional": {
                 "auto_name": ("STRING", {"multiline": False, "default": "Name", "tooltip": "Auto mode name source. Cropped using max_num_words."}),
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
             },
         }
 
-    RETURN_TYPES = ("STRING", "STRING", "STRING",)
-    RETURN_NAMES = ("path", "filename", "path_filename",)
+    RETURN_TYPES = ("STRING", "STRING", "STRING", BUNDLE)
+    RETURN_NAMES = ("path", "filename", "path_filename", "bundle")
     FUNCTION = "generate_path"
     CATEGORY = "AUN Nodes/File Management"
     DESCRIPTION = (
         "Legacy video path/filename builder for existing multi-socket workflows. "
         "Uses canonical %token% placeholders and leaves %steps%, %cfg%, and %seed% bare for saver-side formatting. "
-        "Use Path Filename Video V2 for new single path_filename workflows."
+        "Use Path Filename Video V2 for new single path_filename workflows. "
+        "Set the 'set' widget to a constant name to expose all outputs as an OBVPM bundle constant."
     )
 
     def generate_path(self, **kwargs):
@@ -145,7 +148,8 @@ class AUNPathFilenameVideo:
         path = os.path.join(*[p for p in path_parts if p != ""]) if path_parts else ""
         path_filename = os.path.join(path, filename) if path else filename
 
-        return (path, filename, path_filename,)
+        bundle = {"path": path, "filename": filename, "path_filename": path_filename}
+        return (path, filename, path_filename, bundle)
 
 NODE_CLASS_MAPPINGS = {"AUNPathFilenameVideo": AUNPathFilenameVideo,
                     }

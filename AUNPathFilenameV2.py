@@ -3,6 +3,7 @@ import re
 from datetime import datetime
 
 from .aun_path_filename_shared import build_path, crop_name
+from .aun_bundle_shared import BUNDLE
 
 
 class AUNPathFilenameV2:
@@ -53,14 +54,15 @@ class AUNPathFilenameV2:
             "optional": {
                 "batch_size": ("INT", {"default": 1, "min": 1, "max": 1000, "step": 1, "tooltip": "The batch size for the output."}),
                 "auto_name": ("STRING", {"multiline": False, "default": "Name", "tooltip": "Auto mode base name source. Cropped using max_num_words."}),
+                "set": ("STRING", {"default": "", "tooltip": "Constant name. When non-empty, this node sets an OBVPM bundle constant readable by an OBVPM Unbundle (get) or KJ Get."}),
             },
         }
 
-    RETURN_TYPES = ("STRING", "STRING")
-    RETURN_NAMES = ("path_filename", "date_format")
+    RETURN_TYPES = ("STRING", "STRING", BUNDLE)
+    RETURN_NAMES = ("path_filename", "date_format", "bundle")
     FUNCTION = "generate_path_v2"
     CATEGORY = "AUN Nodes/File Management"
-    DESCRIPTION = "Recommended image path/filename builder for new workflows. Returns path_filename plus date_format, and includes manual/auto naming controls for generating a file path and filename from various components and placeholders, when saving images."
+    DESCRIPTION = "Recommended image path/filename builder for new workflows. Returns path_filename plus date_format, and includes manual/auto naming controls for generating a file path and filename from various components and placeholders, when saving images. Set the 'set' widget to a constant name to expose all outputs as an OBVPM bundle constant."
 
     @staticmethod
     def _normalize_date_format(fmt: str) -> str:
@@ -129,7 +131,12 @@ class AUNPathFilenameV2:
                 kwargs.get("Subfolder_B", ""),
                 current_date=current_date,
             )
-        return (os.path.join(path, filename) if path else filename, kwargs.get("date_format", "%Y-%m-%d"))
+            path_filename = os.path.join(path, filename) if path else filename
+        else:
+            path_filename = filename
+        date_format = kwargs.get("date_format", "%Y-%m-%d")
+        bundle = {"path_filename": path_filename, "date_format": date_format}
+        return (path_filename, date_format, bundle)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
