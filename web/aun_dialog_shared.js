@@ -14,6 +14,80 @@ export function closeDialog(className) {
   document.querySelector(`.${className}`)?.remove();
 }
 
+/**
+ * Let the header drag its panel around the viewport. The panel stays
+ * centred until the pointer actually moves, so a plain click on the
+ * header changes nothing.
+ */
+function makeMovable(panel, handle) {
+  let drag = null;
+
+  const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    if (event.target?.closest?.("button, input, select, textarea, a")) return;
+    const rect = panel.getBoundingClientRect();
+    drag = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      dx: event.clientX - rect.left,
+      dy: event.clientY - rect.top,
+      moved: false,
+    };
+    try {
+      handle.setPointerCapture?.(event.pointerId);
+    } catch (err) {
+      /* pointer capture is a nicety, not a requirement */
+    }
+    event.preventDefault();
+  });
+
+  handle.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (!drag.moved) {
+      if (Math.abs(event.clientX - drag.x) < 3
+          && Math.abs(event.clientY - drag.y) < 3) {
+        return;
+      }
+      drag.moved = true;
+      // Switch from the overlay's centring to explicit coordinates, using
+      // the position it already has so nothing jumps.
+      const rect = panel.getBoundingClientRect();
+      panel.style.position = "fixed";
+      panel.style.margin = "0";
+      panel.style.left = `${rect.left}px`;
+      panel.style.top = `${rect.top}px`;
+      handle.style.cursor = "grabbing";
+    }
+
+    const width = panel.offsetWidth || 320;
+    const left = clamp(
+      event.clientX - drag.dx, 8 - width + 72, window.innerWidth - 72,
+    );
+    const top = clamp(event.clientY - drag.dy, 0, window.innerHeight - 44);
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+    event.preventDefault();
+  });
+
+  const endDrag = (event) => {
+    if (!drag || (event?.pointerId != null && event.pointerId !== drag.id)) {
+      return;
+    }
+    drag = null;
+    handle.style.cursor = "grab";
+    try {
+      handle.releasePointerCapture?.(event.pointerId);
+    } catch (err) {
+      /* already released */
+    }
+  };
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+}
+
 /** The overlay + panel + head/foot, styled the way the AUN dialogs look. */
 export function createDialog(className, title, { width = 520 } = {}) {
   closeDialog(className);
@@ -37,9 +111,13 @@ export function createDialog(className, title, { width = 520 } = {}) {
 
   const head = document.createElement("div");
   head.textContent = title;
+  head.title = "Drag to move this dialog";
   head.style.cssText = [
     "padding:12px 14px", "font-weight:600", "border-bottom:1px solid #3a3a3a",
+    "cursor:grab", "user-select:none", "touch-action:none",
   ].join(";");
+
+  makeMovable(panel, head);
 
   const foot = document.createElement("div");
   foot.style.cssText = [

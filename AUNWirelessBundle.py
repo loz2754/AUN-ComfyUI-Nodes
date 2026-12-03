@@ -40,7 +40,7 @@ class AlwaysEqualProxy(str):
 
 any_type = AlwaysEqualProxy("*")
 
-MAX_FIELDS = 32
+MAX_FIELDS = 64
 "mirrored in web/AUN_wireless_bundle.js"
 
 
@@ -93,7 +93,8 @@ class AUNWirelessBundle:
         "output in the Sources… dialog — the picked value travels with no "
         "wire at all. Both kinds share one list: drag to reorder, tick to "
         "switch a field off (it then packs as None).\n\n"
-        "Fields are named after the output they come from and can be "
+        "Fields are named after the output they come from — qualified by "
+        "the source node when that name is already taken — and can be "
         "renamed in the dialog. Sources are limited to this graph: a node "
         "inside a subgraph cannot reach an output from its parent without "
         "a subgraph input. A source that is muted or deleted leaves its "

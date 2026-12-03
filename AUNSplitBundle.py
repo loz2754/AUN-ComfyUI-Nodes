@@ -38,7 +38,7 @@ class AlwaysEqualProxy(str):
 
 any_type = AlwaysEqualProxy("*")
 
-MAX_OUTPUTS = 32
+MAX_OUTPUTS = 64
 
 
 def _parse_fields(raw):

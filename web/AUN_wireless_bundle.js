@@ -51,16 +51,18 @@ import {
   enableDragReorder,
   sectionLabel,
 } from "./aun_dialog_shared.js";
+import { addSplitBundleFor } from "./AUN_split_bundle.js";
 
 const NODE_TYPE = "AUNWirelessBundle";
 const FIELDS_PROP = "aun_bundle_fields";
+const COLLAPSED_PROP = "aun_wb_collapsed"; // source nodes folded in the dialog
 const TITLE_PROP = "aun_bundle_title";   // the title to put back
 const NAMES_WIDGET = "names";
 const PLAN_WIDGET = "plan";
 const SET_WIDGET = "set";
 const BUTTON_WIDGET = "__aun_sources_button";
 const DIALOG_CLASS = "AUN-wireless-bundle-dialog";
-const MAX_FIELDS = 32;                   // mirrors AUNWirelessBundle.MAX_FIELDS
+const MAX_FIELDS = 64;                   // mirrors AUNWirelessBundle.MAX_FIELDS
 const INPUT_RE = /^in_(\d+)$/;
 
 let NODE_DISPLAY = "Wireless Bundle";
@@ -126,6 +128,35 @@ function normalizeNames(rows) {
     seen.add(name);
     row.name = name;
   }
+}
+
+/** A title safe to use as part of a field name: one line, no stray spaces. */
+function titleFragment(sourceNode) {
+  const title = String(titleOf(sourceNode) ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return title || `node_${sourceNode?.id ?? 0}`;
+}
+
+/**
+ * The default name for a new field: the output's own name when it is free,
+ * otherwise qualified by the source node (`KSampler.image`) so two nodes
+ * that both output `image` stay distinguishable.
+ */
+function fieldNameFor(rows, base, sourceNode = null) {
+  const taken = new Set(rows.map((row) => row.name));
+  const plain = String(base ?? "").trim() || "field";
+  if (!taken.has(plain)) return plain;
+  // A reroute has no name of its own worth qualifying with.
+  if (!sourceNode || String(sourceNode.type ?? "") === "Reroute") {
+    return uniqueName(rows, plain);
+  }
+  const qualified = `${titleFragment(sourceNode)}.${plain}`;
+  if (!taken.has(qualified)) return qualified;
+  let n = 2;
+  while (taken.has(`${qualified}_${n}`)) n += 1;
+  return `${qualified}_${n}`;
 }
 
 // ── Sockets ───────────────────────────────────────────────────────────
@@ -218,7 +249,7 @@ function reconcileWired(node) {
       rows.push({
         kind: "wired",
         socket: socketNo,
-        name: uniqueName(rows, output?.name || `value_${socketNo}`),
+        name: fieldNameFor(rows, output?.name || `value_${socketNo}`, source?.node),
         enabled: true,
         sourceId: null,
         sourceTitle: "",
@@ -367,6 +398,162 @@ function sourceWouldLoop(node, sourceNode) {
   if (!sourceNode) return false;
   if (dependsOn(node, sourceNode)) return true;
   return readersOf(node).some((reader) => dependsOn(reader, sourceNode));
+}
+
+// ── Adding fields ─────────────────────────────────────────────────────
+
+/** Add one output as a wireless row. */
+function addWirelessRow(rows, item) {
+  rows.push({
+    kind: "wireless",
+    name: fieldNameFor(rows, item.name, item.node),
+    enabled: true,
+    socket: null,
+    sourceId: item.node.id,
+    sourceTitle: item.title ?? titleOf(item.node),
+    outputName: item.name,
+    outputIndex: item.index,
+  });
+}
+
+/**
+ * Add several outputs at once, skipping what cannot be added.
+ * Returns how many landed, and why the rest did not.
+ */
+function addItems(rows, bundleNode, items, { wouldLoop = null } = {}) {
+  const counts = { added: 0, full: 0, loop: 0, duplicate: 0 };
+  const existing = new Set();
+  for (const row of rows) {
+    if (row.kind === "wireless" && row.sourceId != null) {
+      existing.add(`${row.sourceId}:${row.outputIndex}`);
+    }
+  }
+
+  const loops = new Map();
+  for (const item of items) {
+    const key = `${item.node?.id}:${item.index}`;
+    if (existing.has(key)) {
+      counts.duplicate += 1;
+      continue;
+    }
+    if (rows.length >= MAX_FIELDS) {
+      counts.full += 1;
+      continue;
+    }
+    let looped;
+    if (loops.has(item.node)) {
+      looped = loops.get(item.node);
+    } else {
+      looped = wouldLoop
+        ? wouldLoop(item.node)
+        : sourceWouldLoop(bundleNode, item.node);
+      loops.set(item.node, looped);
+    }
+    if (looped) {
+      counts.loop += 1;
+      continue;
+    }
+    addWirelessRow(rows, item);
+    existing.add(key);
+    counts.added += 1;
+  }
+  return counts;
+}
+
+/** One line describing what a bulk add did. */
+function addSummary(counts) {
+  const bits = [];
+  if (counts.added) bits.push(`added ${counts.added}`);
+  if (counts.duplicate) bits.push(`${counts.duplicate} already added`);
+  if (counts.loop) bits.push(`${counts.loop} fed by this bundle`);
+  if (counts.full) bits.push(`${counts.full} past the ${MAX_FIELDS}-field limit`);
+  return bits.join(" · ");
+}
+
+/** A short notification; the canvas toast when available. */
+function notifyBundle(text) {
+  try {
+    const toast = app?.extensionManager?.toast;
+    if (toast?.add) {
+      toast.add({
+        severity: "info", summary: "Wireless Bundle", detail: text, life: 4000,
+      });
+      return;
+    }
+  } catch (err) {
+    /* fall back to the console */
+  }
+  console.info(`[AUN] Wireless Bundle: ${text}`);
+}
+
+/** Every Wireless Bundle in this node's graph. */
+function bundlesInGraph(node) {
+  const graph = node?.graph ?? app.graph;
+  return (graph?._nodes ?? []).filter((other) => isNodeType(other, NODE_TYPE));
+}
+
+function bundleMenuLabel(bundleNode) {
+  const name = setName(bundleNode);
+  const title = titleOf(bundleNode);
+  return name ? `${title} (${name})` : title;
+}
+
+/** Right-click path: add every output of `sourceNode` to `bundleNode`. */
+function addAllOutputs(bundleNode, sourceNode) {
+  const rows = reconcileWired(bundleNode);
+  const items = (sourceNode?.outputs ?? []).map((slot, index) => ({
+    node: sourceNode,
+    index,
+    name: String(slot?.name ?? "") || `out ${index + 1}`,
+    type: String(slot?.type ?? "*"),
+    title: titleOf(sourceNode),
+  }));
+  const counts = addItems(rows, bundleNode, items);
+  normalizeNames(rows);
+  saveFields(bundleNode, rows);
+  syncAll(bundleNode);
+  forceRedraw(bundleNode, app);
+  notifyBundle(
+    `'${titleOf(sourceNode)}': ${addSummary(counts)}`,
+  );
+}
+
+/** Right-click item on every node that can feed a Wireless Bundle. */
+function installAddOutputsMenu(nodeType) {
+  const proto = nodeType?.prototype;
+  if (!proto || proto.__aunWbAddOutputsMenu) return;
+  proto.__aunWbAddOutputsMenu = true;
+
+  const base = proto.getExtraMenuOptions;
+  proto.getExtraMenuOptions = function (canvas, options) {
+    let result;
+    try {
+      result = base?.apply(this, arguments);
+    } catch (err) {
+      console.warn("[AUN] Wireless Bundle menu hook failed", err);
+    }
+    if (!Array.isArray(options)) return result;
+    if (isNodeType(this, NODE_TYPE) || !(this.outputs ?? []).length) {
+      return result;
+    }
+    const bundles = bundlesInGraph(this);
+    if (!bundles.length) return result;
+
+    if (bundles.length === 1) {
+      options.push({
+        content: "AUN: add outputs to Wireless Bundle",
+        callback: () => addAllOutputs(bundles[0], this),
+      });
+    } else {
+      for (const bundle of bundles.slice(0, 8)) {
+        options.push({
+          content: `AUN: add outputs to ${bundleMenuLabel(bundle)}`,
+          callback: () => addAllOutputs(bundle, this),
+        });
+      }
+    }
+    return result;
+  };
 }
 
 /** Prompt inputs that point at another node. */
@@ -543,31 +730,89 @@ function availableOutputs(node) {
 function openSourcesDialog(node) {
   const rows = reconcileWired(node).map((row) => ({ ...row }));
   const outputs = availableOutputs(node);
+  const loopCache = new Map();
+  const savedCollapsed = node?.properties?.[COLLAPSED_PROP];
+  const collapsed = new Set(
+    Array.isArray(savedCollapsed) ? savedCollapsed.map((id) => String(id)) : [],
+  );
+  const selected = new Set();
+  let addedNow = new Set();
+
+  const saveCollapsed = () => {
+    (node.properties ??= {})[COLLAPSED_PROP] = [...collapsed];
+  };
+
+  const wouldLoop = (sourceNode) => {
+    if (!sourceNode) return false;
+    if (!loopCache.has(sourceNode)) {
+      loopCache.set(sourceNode, sourceWouldLoop(node, sourceNode));
+    }
+    return loopCache.get(sourceNode);
+  };
 
   const { overlay, panel, foot, close } = createDialog(
-    DIALOG_CLASS, "Wireless Bundle — fields", { width: 620 },
+    DIALOG_CLASS, "Wireless Bundle — fields", { width: 640 },
   );
+
+  const inputStyle = (margin) => [
+    margin, "padding:6px 8px", "border-radius:5px",
+    "border:1px solid #444", "background:#2a2a2a", "color:#eee",
+    "font:inherit", "outline:none",
+  ].join(";");
+
+  const smallButton = (label, title, onClick) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.title = title;
+    button.style.cssText = [
+      "padding:3px 9px", "border-radius:4px", "border:1px solid #555",
+      "background:#333", "color:#eee", "font:inherit", "font-size:12px",
+      "cursor:pointer", "white-space:nowrap",
+    ].join(";");
+    button.addEventListener("click", onClick);
+    return button;
+  };
+
+  const setEnabled = (button, enabled) => {
+    button.disabled = !enabled;
+    button.style.opacity = enabled ? "" : ".45";
+    button.style.cursor = enabled ? "pointer" : "default";
+    return button;
+  };
 
   const list = document.createElement("div");
   list.style.cssText = [
-    "overflow:auto", "max-height:38vh", "min-height:54px", "padding:2px 0 6px",
+    "overflow:auto", "max-height:30vh", "min-height:54px", "padding:2px 0 6px",
   ].join(";");
 
   const count = document.createElement("div");
   count.style.cssText = "padding:0 14px 6px;color:#999;font-size:12px";
 
+  const fieldFilter = document.createElement("input");
+  fieldFilter.type = "text";
+  fieldFilter.placeholder = "Filter fields…";
+  fieldFilter.style.cssText = inputStyle("margin:0 14px 6px");
+
+  const bulkBar = document.createElement("div");
+  bulkBar.style.cssText = [
+    "display:flex", "flex-wrap:wrap", "gap:6px", "padding:0 14px 8px",
+  ].join(";");
+
   const filter = document.createElement("input");
   filter.type = "text";
   filter.placeholder = "Filter nodes and outputs…";
-  filter.style.cssText = [
-    "margin:4px 14px 6px", "padding:6px 8px", "border-radius:5px",
-    "border:1px solid #444", "background:#2a2a2a", "color:#eee",
-    "font:inherit", "outline:none",
+  filter.style.cssText = inputStyle("margin:4px 14px 6px");
+
+  const selBar = document.createElement("div");
+  selBar.style.cssText = [
+    "display:flex", "flex-wrap:wrap", "align-items:center", "gap:6px",
+    "padding:0 14px 6px",
   ].join(";");
 
   const available = document.createElement("div");
   available.style.cssText = [
-    "overflow:auto", "max-height:32vh", "min-height:70px", "padding:2px 0 8px",
+    "overflow:auto", "max-height:28vh", "min-height:70px", "padding:2px 0 8px",
   ].join(";");
 
   const note = document.createElement("div");
@@ -582,6 +827,17 @@ function openSourcesDialog(node) {
   const removed = new Set();          // wired rows whose wire must go
   let redraw = () => {};
 
+  const keyOf = (item) => `${item.node?.id}:${item.index}`;
+  const addedSet = () => {
+    const keys = new Set();
+    for (const row of rows) {
+      if (row.kind === "wireless" && row.sourceId != null) {
+        keys.add(`${row.sourceId}:${row.outputIndex}`);
+      }
+    }
+    return keys;
+  };
+
   const moveTo = (from, to) => {
     if (from === to || from < 0 || to < 0) return;
     if (from >= rows.length || to >= rows.length) return;
@@ -591,33 +847,42 @@ function openSourcesDialog(node) {
   };
   enableDragReorder(list, moveTo);
 
-  const removeRow = (row) => {
-    if (row.kind === "wired") removed.add(row);
-    const at = rows.indexOf(row);
-    if (at >= 0) rows.splice(at, 1);
+  const removeRows = (gone) => {
+    let count = 0;
+    for (const row of gone) {
+      if (row.kind === "wired") removed.add(row);
+      const at = rows.indexOf(row);
+      if (at < 0) continue;
+      rows.splice(at, 1);
+      count += 1;
+    }
+    if (count) showNote(`Removed ${count} field${count === 1 ? "" : "s"}.`);
+    redraw();
+  };
+
+  const removeRow = (row) => removeRows([row]);
+
+  const addMany = (items) => {
+    const counts = addItems(rows, node, items, { wouldLoop });
+    for (const item of items) selected.delete(keyOf(item));
+    showNote(addSummary(counts));
     redraw();
   };
 
   const addRow = (item) => {
-    if (rows.length >= MAX_FIELDS) return;
-    // A source this bundle feeds would close a loop once injected.
-    if (sourceWouldLoop(node, item.node)) {
+    const counts = addItems(rows, node, [item], { wouldLoop });
+    selected.delete(keyOf(item));
+    if (counts.loop) {
       showNote(
         `'${item.title}' is fed by this bundle — adding it would make a loop.`,
       );
-      return;
+    } else if (counts.full) {
+      showNote(`At most ${MAX_FIELDS} fields are allowed.`);
+    } else if (counts.duplicate) {
+      showNote(`${item.name} is already in the bundle.`);
+    } else {
+      showNote("");
     }
-    showNote("");
-    rows.push({
-      kind: "wireless",
-      name: uniqueName(rows, item.name),
-      enabled: true,
-      socket: null,
-      sourceId: item.node.id,
-      sourceTitle: item.title,
-      outputName: item.name,
-      outputIndex: item.index,
-    });
     redraw();
   };
 
@@ -643,17 +908,26 @@ function openSourcesDialog(node) {
     const name = document.createElement("input");
     name.type = "text";
     name.value = row.name;
-    name.title = "Bundle field name.";
     name.style.cssText = [
       "width:120px", "padding:3px 6px", "border-radius:4px",
       "border:1px solid #444", "background:#2a2a2a", "color:#eee",
       "font:inherit", "outline:none",
     ].join(";");
-    name.addEventListener("input", () => { row.name = name.value; });
+    const paintName = () => {
+      const clash = rows.some(
+        (other) => other !== row && String(other.name) === String(row.name),
+      );
+      name.style.borderColor = clash ? "#a55" : "#444";
+      name.title = clash
+        ? "Another field already uses this name."
+        : "Bundle field name.";
+    };
+    name.addEventListener("input", () => { row.name = name.value; paintName(); });
     name.addEventListener("change", () => {
       row.name = String(name.value ?? "").trim() || "field";
       redraw();
     });
+    paintName();
 
     const where = document.createElement("span");
     where.textContent = sourceLabel(node, row);
@@ -668,57 +942,211 @@ function openSourcesDialog(node) {
     tag.textContent = row.kind === "wired" ? "wire" : "no wire";
     tag.style.cssText = "color:#777;font-size:12px";
 
+    const getter = smallButton("Get", setName(node)
+      ? "Create a Split Bundle reading this field."
+      : "Give this bundle a set name first.", () => openFieldGetter(row));
+    setEnabled(getter, !!setName(node));
+
     wrap.append(
-      dragGrip(), box, name, where, tag,
+      dragGrip(), box, name, where, tag, getter,
       dialogButton("✕", () => removeRow(row)),
     );
     return wrap;
   };
 
   const outputRow = (item) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.style.cssText = [
-      "display:block", "width:100%", "text-align:left",
-      "padding:4px 14px", "border:0", "background:transparent",
-      "color:inherit", "font:inherit", "cursor:pointer",
+    const key = keyOf(item);
+    const added = addedNow.has(key);
+    const loops = wouldLoop(item.node);
+    const full = rows.length >= MAX_FIELDS;
+    const usable = !added && !loops && !full;
+
+    const row = document.createElement("div");
+    row.style.cssText = [
+      "display:flex", "align-items:center", "gap:8px",
+      "padding:3px 14px 3px 34px",
+      added ? "opacity:.5" : (usable ? "" : "opacity:.4"),
     ].join(";");
 
-    const title = document.createElement("span");
-    title.textContent = item.title;
-    title.style.cssText = "font-weight:600";
-    const output = document.createElement("span");
-    output.textContent = `  ${item.name} (${item.type})`;
-    output.style.cssText = "color:#999";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = added || selected.has(key);
+    box.disabled = !usable;
+    box.style.cssText = "margin:0";
+    box.title = "Tick to include this output in the next bulk add.";
+    box.addEventListener("change", () => {
+      if (box.checked) selected.add(key);
+      else selected.delete(key);
+      redraw();
+    });
 
-    button.append(title, output);
-    button.addEventListener("click", () => addRow(item));
-    return button;
+    const text = document.createElement("span");
+    text.style.cssText = "flex:1;min-width:0;overflow-wrap:anywhere";
+    if (usable) text.style.cursor = "pointer";
+    text.title = usable ? "Click to tick this output." : "";
+    const outputName = document.createElement("span");
+    outputName.textContent = item.name;
+    const outputType = document.createElement("span");
+    outputType.textContent = ` (${item.type})`;
+    outputType.style.cssText = "color:#999";
+    text.append(outputName, outputType);
+    text.addEventListener("click", () => {
+      if (!usable) return;
+      if (selected.has(key)) selected.delete(key);
+      else selected.add(key);
+      redraw();
+    });
+
+    const tag = document.createElement("span");
+    tag.style.cssText = "color:#888;font-size:12px;white-space:nowrap";
+    tag.textContent = added ? "added"
+      : (loops ? "fed by this bundle" : (full ? "limit reached" : ""));
+
+    const addOne = smallButton("+", "Add this output now.",
+      () => addRow(item));
+    setEnabled(addOne, usable);
+
+    row.append(box, text);
+    if (tag.textContent) row.append(tag);
+    row.append(addOne);
+    return row;
   };
 
-  redraw = () => {
+  const groupHeader = (group) => {
+    const key = String(group.node.id);
+    const head = document.createElement("div");
+    head.style.cssText = [
+      "display:flex", "align-items:center", "gap:8px",
+      "padding:5px 14px", "background:#2c2c2c",
+      "border-top:1px solid #3a3a3a",
+    ].join(";");
+
+    const arrow = document.createElement("button");
+    arrow.type = "button";
+    arrow.textContent = collapsed.has(key) ? "▸" : "▾";
+    arrow.title = "Show or hide this node's outputs.";
+    arrow.style.cssText = [
+      "border:0", "background:transparent", "color:#bbb",
+      "font:inherit", "font-size:13px", "cursor:pointer", "padding:0 2px",
+    ].join(";");
+    arrow.addEventListener("click", () => {
+      if (collapsed.has(key)) collapsed.delete(key);
+      else collapsed.add(key);
+      saveCollapsed();
+      redraw();
+    });
+
+    const title = document.createElement("span");
+    title.textContent = group.title;
+    title.style.cssText = "font-weight:600;flex:1;min-width:0;overflow-wrap:anywhere";
+
+    const added = group.items.filter((item) => addedNow.has(keyOf(item))).length;
+    const info = document.createElement("span");
+    info.textContent = `${group.items.length} output`
+      + `${group.items.length === 1 ? "" : "s"}`
+      + (added ? ` · ${added} added` : "");
+    info.style.cssText = "color:#888;font-size:12px;white-space:nowrap";
+
+    const loops = wouldLoop(group.node);
+    const addAll = smallButton("Add all", loops
+      ? "This node is fed by the bundle, so its outputs cannot be added."
+      : "Add every output of this node.", () => addMany(group.items));
+    setEnabled(
+      addAll,
+      !loops && added < group.items.length && rows.length < MAX_FIELDS,
+    );
+
+    head.append(arrow, title, info, addAll);
+    return head;
+  };
+
+  const renderBulkBar = () => {
+    bulkBar.replaceChildren();
     const on = rows.filter((row) => row.enabled).length;
-    count.textContent = `${on} of ${rows.length} field`
-      + `${rows.length === 1 ? "" : "s"} on`
-      + (rows.length >= MAX_FIELDS
-        ? ` · at most ${MAX_FIELDS} fields` : "");
+    const off = rows.length - on;
+    const missing = rows.filter(
+      (row) => row.kind === "wireless" && !resolveRowSource(node, row),
+    ).length;
 
-    list.replaceChildren();
-    if (!rows.length) {
-      list.append(emptyHint(
-        "Nothing added yet — wire an output into the node, or pick one "
-        + "from the list below.",
-      ));
-    } else {
-      rows.forEach((row, index) => list.append(fieldRow(row, index)));
-    }
+    const allOn = smallButton("All on", "Include every field.",
+      () => { rows.forEach((row) => { row.enabled = true; }); showNote(""); redraw(); });
+    setEnabled(allOn, rows.length > 0 && off > 0);
 
+    const allOff = smallButton("All off", "Exclude every field.",
+      () => { rows.forEach((row) => { row.enabled = false; }); showNote(""); redraw(); });
+    setEnabled(allOff, on > 0);
+
+    const removeOff = smallButton(`Remove off (${off})`,
+      "Delete every field that is switched off.",
+      () => removeRows(rows.filter((row) => !row.enabled)));
+    setEnabled(removeOff, off > 0);
+
+    const removeMissing = smallButton(`Remove missing (${missing})`,
+      "Delete every field whose source no longer exists.",
+      () => removeRows(rows.filter(
+        (row) => row.kind === "wireless" && !resolveRowSource(node, row),
+      )));
+    setEnabled(removeMissing, missing > 0);
+
+    bulkBar.append(allOn, allOff, removeOff, removeMissing);
+  };
+
+  const renderSelBar = (visible) => {
+    selBar.replaceChildren();
+    const addSelected = smallButton(`Add selected (${selected.size})`,
+      "Add the ticked outputs as wireless fields.",
+      () => {
+        if (!selected.size) return;
+        addMany(outputs.filter((item) => selected.has(keyOf(item))));
+      });
+    setEnabled(addSelected, selected.size > 0);
+
+    const selectShown = smallButton("Select all shown",
+      "Tick every addable output the filter is showing.",
+      () => {
+        for (const item of visible) {
+          if (!addedNow.has(keyOf(item)) && !wouldLoop(item.node)) {
+            selected.add(keyOf(item));
+          }
+        }
+        redraw();
+      });
+    setEnabled(selectShown, visible.length > 0);
+
+    const clear = smallButton("Clear", "Untick every output.",
+      () => { selected.clear(); redraw(); });
+    setEnabled(clear, selected.size > 0);
+
+    const nodeIds = [...new Set(visible.map((item) => String(item.node.id)))];
+    const collapseAll = smallButton("Collapse all",
+      "Fold every source node the filter is showing.", () => {
+        for (const id of nodeIds) collapsed.add(id);
+        saveCollapsed();
+        redraw();
+      });
+    setEnabled(collapseAll, nodeIds.some((id) => !collapsed.has(id)));
+
+    const expandAll = smallButton("Expand all",
+      "Unfold every source node the filter is showing.", () => {
+        for (const id of nodeIds) collapsed.delete(id);
+        saveCollapsed();
+        redraw();
+      });
+    setEnabled(expandAll, nodeIds.some((id) => collapsed.has(id)));
+
+    selBar.append(addSelected, selectShown, clear, collapseAll, expandAll);
+  };
+
+  const renderAvailable = () => {
     const query = filter.value.trim().toLowerCase();
     const items = outputs.filter((item) => !query
       || `${item.title} ${item.name} ${item.type}`.toLowerCase()
         .includes(query));
+    const scroll = available.scrollTop;
 
     available.replaceChildren();
+    renderSelBar(items);
+
     if (!items.length) {
       available.append(emptyHint(
         outputs.length
@@ -726,15 +1154,57 @@ function openSourcesDialog(node) {
           : "No other nodes with outputs in this graph.",
       ));
     } else {
-      for (const item of items) available.append(outputRow(item));
+      const groups = new Map();
+      for (const item of items) {
+        const key = String(item.node.id);
+        if (!groups.has(key)) {
+          groups.set(key, { node: item.node, title: item.title, items: [] });
+        }
+        groups.get(key).items.push(item);
+      }
+      for (const group of groups.values()) {
+        available.append(groupHeader(group));
+        if (collapsed.has(String(group.node.id))) continue;
+        for (const item of group.items) available.append(outputRow(item));
+      }
     }
+    available.scrollTop = scroll;
+  };
+
+  redraw = () => {
+    addedNow = addedSet();
+    const on = rows.filter((row) => row.enabled).length;
+    count.textContent = `${on} of ${rows.length} field`
+      + `${rows.length === 1 ? "" : "s"} on`
+      + (rows.length >= MAX_FIELDS
+        ? ` · at most ${MAX_FIELDS} fields` : "");
+
+    const query = fieldFilter.value.trim().toLowerCase();
+    const scroll = list.scrollTop;
+    list.replaceChildren();
+    if (!rows.length) {
+      list.append(emptyHint(
+        "Nothing added yet — wire an output into the node, or pick one "
+        + "from the list below.",
+      ));
+    } else {
+      rows.forEach((row, index) => {
+        const wrap = fieldRow(row, index);
+        const text = `${row.name} ${sourceLabel(node, row)}`.toLowerCase();
+        if (query && !text.includes(query)) wrap.style.display = "none";
+        list.append(wrap);
+      });
+    }
+    list.scrollTop = scroll;
+
+    renderBulkBar();
+    renderAvailable();
   };
 
   filter.addEventListener("input", redraw);
+  fieldFilter.addEventListener("input", redraw);
 
-  const cancel = dialogButton("Cancel", close);
-  cancel.style.marginLeft = "auto";
-  const ok = dialogButton("OK", () => {
+  const commit = () => {
     const looping = rows.find((row) => {
       if (row.kind !== "wireless" || row.enabled === false) return false;
       const src = resolveRowSource(node, row);
@@ -744,7 +1214,7 @@ function openSourcesDialog(node) {
       showNote(
         `'${looping.name}' is fed by this bundle — that would make a loop.`,
       );
-      return;
+      return false;
     }
     // Disconnecting leaves the socket empty; syncAll() then trims it and
     // renumbers the rest.
@@ -761,18 +1231,38 @@ function openSourcesDialog(node) {
     }
     normalizeNames(rows);
     saveFields(node, rows);
-    close();
     syncAll(node);
     forceRedraw(node, app);
+    return true;
+  };
+
+  const openFieldGetter = (row) => {
+    if (!setName(node)) return;
+    if (!commit()) return;
+    const hidden = rows
+      .filter((other) => other !== row)
+      .map((other) => other.name);
+    close();
+    addSplitBundleFor(node, { hidden });
+  };
+
+  const cancel = dialogButton("Cancel", close);
+  cancel.style.marginLeft = "auto";
+  const ok = dialogButton("OK", () => {
+    if (!commit()) return;
+    close();
   }, { accent: true });
 
   foot.append(cancel, ok);
   panel.append(
     sectionLabel("Fields — drag to reorder, tick to include"),
+    fieldFilter,
+    bulkBar,
     list,
     count,
     sectionLabel("Add a node output (no wire)"),
     filter,
+    selBar,
     available,
     note,
     foot,
@@ -877,7 +1367,11 @@ app.registerExtension({
   },
 
   async beforeRegisterNodeDef(nodeType, nodeData) {
-    if (nodeData.name !== NODE_TYPE) return;
+    if (nodeData.name !== NODE_TYPE) {
+      // Every node can feed a bundle from its right-click menu.
+      installAddOutputsMenu(nodeType);
+      return;
+    }
     NODE_DISPLAY = nodeData.display_name || NODE_DISPLAY;
     const proto = nodeType.prototype;
 
@@ -970,7 +1464,7 @@ app.registerExtension({
         installSourcesUi(this);
         syncAll(this);
         if (savedSize) {
-          // Building the node from the 32 declared inputs expands it before
+          // Building the node from the declared input pool expands it before
           // the saved inputs are restored, and the expanded height can end
           // up in the save too. This node has no variable-height content
           // besides its sockets, so the height always follows the real
@@ -1004,8 +1498,8 @@ app.registerExtension({
     chainWidgetCallback(getWidget(node, SET_WIDGET), () => applyTitle(node));
     applyTitle(node);
 
-    // Trim the declared 32-input pool right away, before a loaded
-    // workflow's configure can size the node for all of them.
+    // Trim the declared input pool right away, before a loaded workflow's
+    // configure can size the node for all of them.
     syncAll(node);
 
     // nodeCreated can run before the node is in its graph; reconcile one

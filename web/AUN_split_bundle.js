@@ -56,7 +56,7 @@ import {
 } from "./aun_dialog_shared.js";
 
 const NODE_TYPE = "AUNSplitBundle";
-const MAX_OUTPUTS = 32;                 // mirrors AUNSplitBundle.MAX_OUTPUTS
+const MAX_OUTPUTS = 64;                 // mirrors AUNSplitBundle.MAX_OUTPUTS
 const FIELDS_WIDGET = "fields";
 const TITLE_PROP = "aun_split_title";   // the title to put back
 const MANUAL_PROP = "aun_split_manual_title"; // a title the user typed
@@ -922,20 +922,27 @@ function declaresSetInput(nodeData) {
   return false;
 }
 
-/** Create a Split Bundle reading this setter by name, to its right. */
-function addSplitBundleFor(setter) {
+/**
+ * Create a Split Bundle reading this setter by name, to its right.
+ * `options.hidden` seeds the fields the new node hides, so a getter can be
+ * created already scoped to one field.
+ */
+export function addSplitBundleFor(setter, { hidden = null } = {}) {
   const name = setNameOf(setter);
   const graph = setter?.graph ?? app.graph;
   const lite = globalThis.LiteGraph;
-  if (!name || !graph || !lite?.createNode) return;
+  if (!name || !graph || !lite?.createNode) return null;
 
   const split = lite.createNode(NODE_TYPE);
-  if (!split) return;
+  if (!split) return null;
 
   split.pos = [
     (setter.pos?.[0] ?? 0) + (setter.size?.[0] ?? 200) + 40,
     setter.pos?.[1] ?? 0,
   ];
+  if (Array.isArray(hidden)) {
+    (split.properties ??= {})[HIDDEN_PROP] = hidden.map((field) => String(field));
+  }
   graph.add(split);
 
   const get = getWidget(split, "get");
@@ -956,6 +963,7 @@ function addSplitBundleFor(setter) {
   app.canvas?.selectNode?.(split, false);
   split.setDirtyCanvas?.(true, true);
   graph.setDirtyCanvas?.(true, true);
+  return split;
 }
 
 /** Right-click item on any node that sets a constant (AUN, OBVPM, KJ). */
