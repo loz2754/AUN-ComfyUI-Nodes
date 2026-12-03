@@ -57,6 +57,7 @@ from .AUNLoraStackWithTriggers import AUNLoraStackWithTriggers
 from .AUNLoraStackWithTriggersModelClip import AUNLoraStackWithTriggersModelClip
 from .AUNManualAutoImageSwitch import AUNManualAutoImageSwitch
 from .AUNManualAutoTextSwitch import AUNManualAutoTextSwitch
+from .AUNMatchReplace import AUNMatchReplace
 from .AUNMergeBundles import AUNMergeBundles
 from .AUNMultiBypassIndex import AUNMultiBypassIndex
 from .AUNMultiGroupUniversal import AUNMultiGroupUniversal
@@ -174,6 +175,7 @@ NODE_CLASS_MAPPINGS = {
     "AUNLoraStackWithTriggersModelClip": AUNLoraStackWithTriggersModelClip,
     "AUNManualAutoImageSwitch": AUNManualAutoImageSwitch,
     "AUNManualAutoTextSwitch": AUNManualAutoTextSwitch,
+    "AUNMatchReplace": AUNMatchReplace,
     "AUNMergeBundles": AUNMergeBundles,
     "AUNMultiBypassIndex": AUNMultiBypassIndex,
     "AUNMultiGroupUniversal": AUNMultiGroupUniversal,
@@ -288,6 +290,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "AUNLoraStackWithTriggersModelClip": "LoRA Stack With Triggers (Model+Clip)",
     "AUNManualAutoImageSwitch": "Manual/Auto Image Switch",
     "AUNManualAutoTextSwitch": "Manual/Auto Text Switch",
+    "AUNMatchReplace": "AUN Match Replace",
     "AUNMergeBundles": "Merge Bundles",
     "AUNMultiBypassIndex": "Multi Bypass Index",
     "AUNMultiGroupUniversal": "AUN Group Controller",

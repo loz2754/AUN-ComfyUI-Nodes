@@ -33,6 +33,7 @@ const SKIP_CLASSES = new Set([
   "AUNCollapseConnectionsController",
   "AUNKeywordFaceIDSettings",
   "AUNKeywordPresetSelector",
+  "AUNMatchReplace",
   "AUNPresetManager",
   "AUNApplyPresetToNode",
   // Own preview-mode toggle (AUN_vhs_video_combine_preview.js) — keep the

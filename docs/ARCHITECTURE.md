@@ -63,7 +63,7 @@ local copy still carries the old bug.
 - **Switches** (`AUNTextIndexSwitch*`, `AUNRandom*Switch*`, `AUNManualAuto*`).
 - **LoRA stacks** (`AUNLoraStackWithTriggers*`, `AUNRandomLora*`, `AUNLoRAsByPromptIndex`) + LoRA shared JS + server routes.
 - **Presets** (`AUNPresetManager`, `AUNApplyPresetToNode`).
-- **Prompt text** (`AUNAddToPrompt*`, `AUNWildcardAddToPrompt`, `AUNMultiNegPrompt`, `AUNMultiPromptCycler`).
+- **Prompt text** (`AUNAddToPrompt*`, `AUNWildcardAddToPrompt`, `AUNMatchReplace`, `AUNMultiNegPrompt`, `AUNMultiPromptCycler`).
 
 ## Building something new — start here
 

@@ -43,6 +43,7 @@ Generated list of documentation files under `docs/`.
 - [MainFolderManualName](./MainFolderManualName_README.md)
 - [AUNLoRAsByPromptIndex](./AUNLoRAsByPromptIndex_README.md)
 - [AUNManualAutoTextSwitch](./AUNManualAutoTextSwitch_README.md)
+- [AUNMatchReplace](./AUNMatchReplace_README.md)
 - [AUNMultiBypassIndex](./AUNMultiBypassIndex_README.md)
 - [AUNMultiGroupUniversal](./AUNMultiGroupUniversal_README.md)
 - [AUNMultiMuteIndex](./AUNMultiMuteIndex_README.md)
