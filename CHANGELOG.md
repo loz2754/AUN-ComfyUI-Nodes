@@ -4,7 +4,6 @@
 ## [Unreleased]
 
 ### Added
-- New **AUN Match Replace** (`AUNMatchReplace`) node: each of up to 10 independent items matches a reference string against its own comma-separated names list (whole-word, case/punctuation normalised) and replaces its own user-named token in a prompt with that item's value. Items leave each other's tokens alone, so one item can resolve `accent1` for one person while another resolves `accent2` for a second person. A no-match item falls back to `default_value`. Item slots autogrow as references are connected; all per-item values and matched names are also exposed in the bundle.
 
 ### Changed
 
@@ -12,6 +11,16 @@
 
 ### Notes
 
+## [2.40.0] - 2026-12-03
+
+### Added
+- New **AUN Match Replace** (`AUNMatchReplace`) node: each of up to 10 independent items matches a reference string against its own comma-separated names list (whole-word, case/punctuation normalised) and replaces its own user-named token in a prompt with that item's value. Items leave each other's tokens alone, so one item can resolve `accent1` for one person while another resolves `accent2` for a second person. A no-match item falls back to `default_value`. Item slots autogrow as references are connected; all per-item values and matched names are also exposed in the bundle.
+
+### Changed
+
+### Fixed
+
+### Notes
 ## [2.39.0] - 2026-12-03
 
 ### Added
