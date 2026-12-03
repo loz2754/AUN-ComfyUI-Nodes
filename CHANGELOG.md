@@ -4,6 +4,16 @@
 ## [Unreleased]
 
 ### Added
+
+### Changed
+
+### Fixed
+
+### Notes
+
+## [2.39.0] - 2026-12-03
+
+### Added
 - Wireless Bundle's **Sources…** dialog: outputs are grouped by node, each group has **Add all**, outputs can be ticked and added together (**Add selected**, **Select all shown**, **Clear**), and the filter narrows the list. Outputs already in the bundle and nodes the bundle already feeds are marked and disabled.
 - Wireless Bundle: **AUN: add outputs to Wireless Bundle** on any node's right-click menu adds all of that node's outputs at once (one item per packer when the graph has several), reported as a toast.
 - Wireless Bundle: a **Get** button on each field row creates a Split Bundle reading that field by name, with every other field hidden.
@@ -19,7 +29,6 @@
 - Wireless Bundle: a name that clashes with another field is outlined while editing instead of being silently suffixed on OK.
 
 ### Notes
-
 ## [2.38.0] - 2026-12-02
 
 ### Added
