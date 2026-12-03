@@ -935,9 +935,21 @@ function isComparerOffScreen(node, canvas) {
 function applySliderVisibility(node) {
   const w = getState(node)?.sliderWidget;
   if (!w?.inputEl) return;
-  if (node?.flags?.collapsed || isComparerOffScreen(node, app?.canvas)) {
+  if (
+    node?.flags?.collapsed ||
+    isComparerInHiddenGraph(node) ||
+    isComparerOffScreen(node, app?.canvas)
+  ) {
     w.inputEl.style.display = "none";
   }
+}
+
+// Inactive workflow tabs keep their graphs (and nodes) alive on frontend
+// 1.61.5+, so overlays from a hidden workflow must stay hidden instead of
+// floating over whichever tab is active.
+function isComparerInHiddenGraph(node) {
+  const graph = app?.canvas?.graph;
+  return !!(node?.graph && graph && node.graph !== graph);
 }
 
 // Per-frame positioning of the DOM overlay. In recent ComfyUI frontends the
@@ -951,6 +963,10 @@ function positionSliderOverlay(node) {
     return;
   }
   const canvas = app.canvas;
+  if (isComparerInHiddenGraph(node)) {
+    w.inputEl.style.display = "none";
+    return;
+  }
   const ds = canvas.ds;
   if (!ds) {
     w.inputEl.style.display = "none";

@@ -35,8 +35,12 @@ function isPreviewOffScreen(node, canvas) {
 function applyPreviewVisibility(node) {
   const state = PREVIEW_REGISTRY.get(node);
   if (!state) return;
+  // Inactive workflow tabs keep their graphs (and nodes) alive on frontend
+  // 1.61.5+, so previews from a hidden workflow must not float over the
+  // active tab.
+  const hiddenGraph = !!(node?.graph && app?.canvas?.graph && node.graph !== app.canvas.graph);
   const hidden =
-    !!node?.flags?.collapsed || isPreviewOffScreen(node, app?.canvas);
+    !!node?.flags?.collapsed || hiddenGraph || isPreviewOffScreen(node, app?.canvas);
   for (const w of state.widgets) {
     if (!w?.inputEl) continue;
     w.inputEl.style.display = hidden || w.isHidden ? "none" : "block";

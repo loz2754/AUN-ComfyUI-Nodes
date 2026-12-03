@@ -1,5 +1,6 @@
 import { app } from "../../scripts/app.js";
 import {
+  getAllGraphs,
   findNodesMatching,
   getRootGraph,
   getVisibleGraph,
@@ -30,6 +31,17 @@ function resolveBookmarkWinner(candidates) {
   return (inVisible || candidates[0]).node;
 }
 
+// Inactive workflow tabs keep their graphs (and nodes) alive on frontend
+// 1.61.5+, so a node's owner graph must be checked against the workflow that
+// is actually on screen. Without this, bookmarks from background tabs fire
+// and navigate the canvas, which the frontend turns into a tab switch.
+function isNodeInActiveWorkflow(node) {
+  const root = getRootGraph();
+  const graph = node?.graph;
+  if (!root || !graph) return false;
+  return getAllGraphs(root).includes(graph);
+}
+
 function applyBookmarkViewport(canvas, node) {
   if (!canvas || !canvas.ds || !node) return;
   const zoomWidget = node.widgets?.find?.((w) => w.name === "zoom");
@@ -47,81 +59,77 @@ function applyBookmarkViewport(canvas, node) {
   canvas.setDirty(true, true);
 }
 
+function goToBookmark(node) {
+  const canvas = app.canvas;
+  if (!canvas || !canvas.ds) return;
+
+  // The bookmark may live inside a subgraph while the canvas shows another
+  // graph level. Navigate there first so this.pos is valid.
+  const ownerGraph = node.graph || getVisibleGraph() || getRootGraph();
+  if (ownerGraph && canvas.graph !== ownerGraph) {
+    const root = getRootGraph();
+    navigateToGraph(canvas, root || ownerGraph, ownerGraph);
+  }
+
+  // Defer one frame: entering a subgraph restores its cached viewport
+  // asynchronously, which would overwrite ds otherwise.
+  requestAnimationFrame(() => {
+    // The user may have switched workflows (or the node may have been
+    // removed) before the frame lands.
+    if (!isNodeInActiveWorkflow(node)) return;
+    applyBookmarkViewport(canvas, node);
+  });
+}
+
+function onBookmarkKeydown(event) {
+  // Don't trigger while typing, and leave browser/OS chords alone.
+  const target = event.target;
+  if (
+    target?.tagName === "INPUT" ||
+    target?.tagName === "TEXTAREA" ||
+    target?.isContentEditable ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey
+  ) {
+    return;
+  }
+
+  const key = (event.key ?? "").toLowerCase();
+  if (!key) return;
+
+  // Candidates are resolved against the active workflow's root graph only,
+  // so bookmarks in background tabs never respond.
+  const winner = resolveBookmarkWinner(findBookmarkCandidatesByKey(key));
+  if (!winner) return;
+
+  goToBookmark(winner);
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+// Single global listener instead of one per bookmark node: nodes in inactive
+// workflow tabs stay alive and used to keep their own window listeners.
+window.addEventListener("keydown", onBookmarkKeydown);
+
 app.registerExtension({
   name: "AUN.Bookmark",
-  async beforeRegisterNodeDef(nodeType, nodeData, app) {
-    if (nodeData.name === "AUNBookmark") {
-      const onNodeCreated = nodeType.prototype.onNodeCreated;
-      nodeType.prototype.onNodeCreated = function () {
-        if (onNodeCreated) onNodeCreated.apply(this, arguments);
+  async beforeRegisterNodeDef(nodeType, nodeData) {
+    if (nodeData.name !== "AUNBookmark") return;
 
-        this.title = "🔖";
+    const onNodeCreated = nodeType.prototype.onNodeCreated;
+    nodeType.prototype.onNodeCreated = function () {
+      if (onNodeCreated) onNodeCreated.apply(this, arguments);
 
-        // Ensure zoom widget has correct precision
-        const zoomWidget = this.widgets.find((w) => w.name === "zoom");
-        if (zoomWidget) {
-          zoomWidget.options = zoomWidget.options || {};
-          zoomWidget.options.precision = 3;
-          zoomWidget.options.step = 0.001;
-        }
+      this.title = "🔖";
 
-        // Keypress handler
-        this.__AUN_onKeypress = (event) => {
-          // Don't trigger if typing in an input
-          const target = event.target;
-          if (
-            target?.tagName === "INPUT" ||
-            target?.tagName === "TEXTAREA" ||
-            target?.isContentEditable
-          ) {
-            return;
-          }
-
-          const shortcut = getBookmarkKey(this);
-          if (!shortcut) return;
-
-          // Support single character or "Digit1", "KeyA" etc if needed, but let's keep it simple
-          if (event.key.toLowerCase() === shortcut) {
-            // With duplicate keys across graph levels, only the winning
-            // instance jumps: prefer the bookmark in the visible graph.
-            const winner = resolveBookmarkWinner(
-              findBookmarkCandidatesByKey(shortcut),
-            );
-            if (winner && winner !== this) return;
-            this.__AUN_goToBookmark();
-            event.preventDefault();
-            event.stopPropagation();
-          }
-        };
-
-        this.__AUN_goToBookmark = () => {
-          const canvas = app.canvas;
-          if (!canvas || !canvas.ds) return;
-
-          // The bookmark may live inside a subgraph while the canvas shows
-          // another graph level. Navigate there first so this.pos is valid.
-          const ownerGraph =
-            this.graph || getVisibleGraph() || getRootGraph();
-          if (ownerGraph && canvas.graph !== ownerGraph) {
-            const root = getRootGraph();
-            navigateToGraph(canvas, root || ownerGraph, ownerGraph);
-          }
-
-          // Defer one frame: entering a subgraph restores its cached
-          // viewport asynchronously, which would overwrite ds otherwise.
-          requestAnimationFrame(() => applyBookmarkViewport(canvas, this));
-        };
-
-        window.addEventListener("keydown", this.__AUN_onKeypress);
-      };
-
-      const onRemoved = nodeType.prototype.onRemoved;
-      nodeType.prototype.onRemoved = function () {
-        if (onRemoved) onRemoved.apply(this, arguments);
-        if (this.__AUN_onKeypress) {
-          window.removeEventListener("keydown", this.__AUN_onKeypress);
-        }
-      };
-    }
+      // Ensure zoom widget has correct precision
+      const zoomWidget = this.widgets.find((w) => w.name === "zoom");
+      if (zoomWidget) {
+        zoomWidget.options = zoomWidget.options || {};
+        zoomWidget.options.precision = 3;
+        zoomWidget.options.step = 0.001;
+      }
+    };
   },
 });

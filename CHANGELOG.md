@@ -8,6 +8,9 @@
 ### Changed
 
 ### Fixed
+- Bookmarks no longer fire from background workflow tabs on frontend 1.61.5+: the per-node window listeners were replaced by one global handler that only resolves shortcuts in the active workflow, so pressing a key no longer switches to the tab that owns it.
+- Image Slider comparer and video preview overlays from inactive workflow tabs are hidden instead of being left floating over the active tab's canvas.
+- Text Index Switch 4 (and the other Text Index Switch nodes) compact labels and the Inputs "Text Selection" divider no longer stay on the canvas after switching workflow tabs. The overlay cleanup matched nodes by id, and node ids restart per workflow, so a background tab's node could share an id with an active one and dodge the hide; it now matches node objects.
 
 ### Notes
 

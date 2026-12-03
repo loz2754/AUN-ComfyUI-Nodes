@@ -964,6 +964,8 @@ function updateCompactOverlay(node, overrideIndex, force = false) {
   if (node.graph && node.graph !== app.canvas?.graph) {
     const ov = compactOverlays.get(node);
     if (ov) ov.overlay.style.display = "none";
+    // Force a refresh when the node's workflow becomes visible again.
+    node.__AUN_lastOverlayCovered = true;
     return;
   }
 
@@ -1093,32 +1095,33 @@ if (!window.__AUN_compactOverlayUpdateLoop) {
   let lastCanvasTransform = null;
 
   window.__AUN_compactOverlayUpdateLoop = setInterval(() => {
-    if (!app?.graph) return;
+    if (!app?.canvas?.graph) return;
     updateHiddenLinks();
 
     const currentGraph = app.canvas?.graph;
     const nodes = currentGraph?._nodes || currentGraph?.nodes || [];
-    const activeIds = new Set();
+    // Track node identity, not ids: ids restart per workflow, so a node in a
+    // background tab can share its id with one in the active workflow. The
+    // old id-based check then left that tab's overlay visible.
+    const activeNodes = new Set(nodes);
     for (const node of nodes) {
       if (isTargetNode(node)) {
-        activeIds.add(node.id);
         const effectiveIdx = getEffectiveIndex(node);
         updateCompactOverlay(node, effectiveIdx);
       }
       if (node.comfyClass === "AUNInputsBasicSwitch") {
-        activeIds.add(node.id);
         updateDividerOverlayPosition(node);
       }
     }
 
     for (const [node, ov] of compactOverlays) {
-      if (!activeIds.has(node.id)) {
+      if (!activeNodes.has(node)) {
         ov.overlay.style.display = "none";
         node.__AUN_lastOverlayCovered = true;
       }
     }
     for (const [node, ov] of dividerOverlays) {
-      if (!activeIds.has(node.id)) {
+      if (!activeNodes.has(node)) {
         ov.overlay.style.display = "none";
       }
     }
