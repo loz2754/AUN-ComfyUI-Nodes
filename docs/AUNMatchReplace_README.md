@@ -4,18 +4,37 @@
 
 It is intentionally generic: an "item" is a reference string, a find token, a list of names, and a replacement value. It is not tied to accents, people, or any other domain.
 
-## Why items are independent
+## Items and token groups
 
-Each item only replaces its own token. Item 1 replacing `accent1` never touches `accent2`, so one node can describe several people (or several unrelated lookups) in the same prompt.
+Each item points at one token. Item 1 replacing `accent1` never touches `accent2`, so one node can describe several people (or several unrelated lookups) in the same prompt.
 
 Example:
 
 - Item 1: reference = Dani's `cleaned_filename`, find = `accent1`, names = `Dani, Priya, Aisha`, value = `British`
-- Item 2: reference = John's `cleaned_filename`, find = `accent2`, names = `John, Marcus`, value = `American`
+- Item 2: reference = the man's `cleaned_filename`, find = `accent2`, names = `John, Marcus`, value = `American`
 - Prompt: `The woman says, in a accent1 accent. The man replies, in a accent2 accent.`
 - Result: `The woman says, in a British accent. The man replies, in a American accent.`
 
-If a reference does not match any name in its own list, only that item falls back to `default_value` (default `English`).
+### Items that share a token
+
+Items with the same `find` token form a group, so one slot can handle a reference that turns out to be any of several people:
+
+- Item 2: reference = man's `cleaned_filename`, find = `accent2`, names = `John, Marcus`, value = `American`
+- Item 3: reference = the same man's `cleaned_filename`, find = `accent2`, names = `Adam`, value = `Australian`
+- Item 4: reference = the same man's `cleaned_filename`, find = `accent2`, names = `Noah`, value = `Kiwi`
+
+The first item in the group (top to bottom) whose names match wins:
+
+| Man is | `accent2` becomes |
+| --- | --- |
+| John | American |
+| Adam | Australian |
+| Noah | Kiwi |
+| anyone else | `default_value` (`English`) |
+
+`default_value` applies once per token, and only when no item in that group matches. Items with different tokens stay independent.
+
+If every item in a group has an empty reference, the token is left untouched.
 
 ## Inputs
 
@@ -24,7 +43,7 @@ If a reference does not match any name in its own list, only that item falls bac
 | `prompt` | STRING (multiline) | Type a prompt or connect one. The rewritten text is returned. |
 | `items` | INT (1-10) | Number of active item slots. Connecting a reference to the last visible slot adds the next one automatically. |
 | `case_sensitive` | BOOLEAN | Off by default. Applies to both name matching and token replacement. |
-| `default_value` | STRING | Used when an item's reference matches none of its names. Default `English`. |
+| `default_value` | STRING | Used for a find token when none of the items using that token matches. Default `English`. |
 | `referenceN` | STRING (socket) | Reference for item N, typically a loader's `cleaned_filename`. Leave unconnected to skip the item. |
 | `findN` | STRING (widget) | Plain-text token to replace, for example `accent1`. |
 | `namesN` | STRING (widget) | Comma-separated names for item N. Any whole-word match uses `valueN`. |
@@ -35,21 +54,24 @@ If a reference does not match any name in its own list, only that item falls bac
 
 - Both the reference and each name are normalised: `_` and punctuation become spaces, whitespace is collapsed, and the text is lower-cased unless `case_sensitive` is on.
 - A name matches only as a whole phrase. `Dani` matches `Dani_01` but not `Daniel`; `Mary Jane` and `O'Brien` work.
-- The first matching name in `namesN` wins and is reported as `matched_nameN`.
-- An empty names list is treated as no match, so the item uses `default_value`.
+- The first matching name in `namesN` wins within that item. Across items sharing a `find` token, the first matching item (top to bottom) wins.
+- An empty names list is treated as no match. If no item in the token's group matches, the token uses `default_value`.
 - If a batch loader returns a list for `cleaned_filename`, the first non-empty entry is used.
 
 ## Token replacement
 
-- Every occurrence of `findN` is replaced.
+- Every occurrence of the token is replaced.
+- A token shared by several items is replaced once, with the value chosen for the group.
 - Matching is literal and word-boundary aware, so `accent1` does not match inside `accent10`.
 - The replacement is inserted literally, so backslashes or other regex characters in `valueN` are safe.
-- An empty reference or empty find token skips that item and leaves the prompt untouched.
+- An empty find token skips that item. A group whose items all have an empty reference leaves the token untouched.
 
 ## Outputs
 
 - `prompt` - the rewritten text.
 - `bundle` - `value1`..`value10` and `matched_name1`..`matched_name10`, in that order. The bundle can be exposed as an OBVPM constant with the `set` widget.
+- `matched_nameN` reports item N's own name match (empty when its own names did not match).
+- `valueN` reports the value used for item N's token. Items sharing a token therefore report the same value, which is the winning item's value or `default_value`.
 
 ## Notes
 

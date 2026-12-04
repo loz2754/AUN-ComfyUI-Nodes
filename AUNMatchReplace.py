@@ -28,7 +28,7 @@ class AUNMatchReplace:
                 }),
                 "default_value": ("STRING", {
                     "default": "English",
-                    "tooltip": "Value used for an item when its reference matches none of its names.",
+                    "tooltip": "Value used for a find token when none of the items using that token matches. Applied once per token.",
                 }),
             },
             "optional": {},
@@ -40,7 +40,7 @@ class AUNMatchReplace:
             })
             inputs["optional"]["find%d" % i] = ("STRING", {
                 "default": "",
-                "tooltip": "Token to replace for item %d. This is a plain text token; type the same token in the prompt, for example accent%d." % (i, i),
+                "tooltip": "Token to replace for item %d. This is a plain text token; type the same token in the prompt, for example accent%d. Items that share a token are resolved together: the first item with a name match wins." % (i, i),
             })
             inputs["optional"]["names%d" % i] = ("STRING", {
                 "default": "",
@@ -48,7 +48,7 @@ class AUNMatchReplace:
             })
             inputs["optional"]["value%d" % i] = ("STRING", {
                 "default": "",
-                "tooltip": "Replacement for item %d when a name matches, for example British." % i,
+                "tooltip": "Replacement for item %d when a name matches, for example British. Items that share a find token use the first matching item's value." % i,
             })
         inputs["optional"]["set"] = ("STRING", {
             "default": "",
@@ -62,10 +62,12 @@ class AUNMatchReplace:
     CATEGORY = "AUN Nodes/Prompts"
     DESCRIPTION = (
         "Rewrite a prompt by matching each item's reference against its own list of names, "
-        "then replacing that item's find token with its value. Items are independent: item 1 "
-        "can replace accent1 while item 2 replaces accent2. Names are matched whole-word after "
-        "normalising case and punctuation, so Dani matches Dani_01 but not Daniel. When no name "
-        "matches, the item uses default_value. Leave a reference or find token empty to skip that item."
+        "then replacing that item's find token with its value. Item 1 can replace accent1 while "
+        "item 2 replaces accent2. Items that share the same find token are resolved together: the "
+        "first item (top to bottom) whose names match wins, and default_value is used once for the "
+        "token only when no item in that group matches. Names are matched whole-word after "
+        "normalising case and punctuation, so Dani matches Dani_01 but not Daniel. Leave a "
+        "reference or find token empty to skip that item."
     )
 
     @staticmethod
@@ -105,7 +107,10 @@ class AUNMatchReplace:
         except (TypeError, ValueError):
             count = 1
 
-        bundle = {}
+        case = bool(case_sensitive)
+        fallback = str(default_value or "")
+
+        records = []
         for i in range(1, self.MAX_ITEMS + 1):
             reference = kwargs.get("reference%d" % i, "")
             if isinstance(reference, (list, tuple)):
@@ -118,15 +123,46 @@ class AUNMatchReplace:
             names = self._split_names(kwargs.get("names%d" % i, ""))
             value = str(kwargs.get("value%d" % i, "") or "")
 
+            active = i <= count
             matched_name = ""
-            resolved = ""
-            if i <= count and reference and token:
-                matched_name = self._first_match(reference, names, bool(case_sensitive))
-                resolved = value if matched_name else str(default_value or "")
-                text = self._replace_token(text, token, resolved, bool(case_sensitive))
+            if active and reference and token:
+                matched_name = self._first_match(reference, names, case)
 
-            bundle["value%d" % i] = resolved
-            bundle["matched_name%d" % i] = matched_name
+            records.append({
+                "index": i,
+                "active": active,
+                "reference": reference,
+                "token": token,
+                "key": token if case else token.lower(),
+                "value": value,
+                "matched_name": matched_name,
+                "resolved": "",
+            })
+
+        # Items sharing a find token form one group. The first item with a name
+        # match wins; default_value applies once, only if nothing in the group
+        # matches. A group whose items all have an empty reference is skipped.
+        groups = {}
+        for record in records:
+            if not record["active"] or not record["token"]:
+                continue
+            groups.setdefault(record["key"], []).append(record)
+
+        for group in groups.values():
+            if not any(record["reference"] for record in group):
+                continue
+            winner = next(
+                (record for record in group if record["matched_name"]), None
+            )
+            used = winner["value"] if winner else fallback
+            text = self._replace_token(text, group[0]["token"], used, case)
+            for record in group:
+                record["resolved"] = used
+
+        bundle = {}
+        for record in records:
+            bundle["value%d" % record["index"]] = record["resolved"]
+            bundle["matched_name%d" % record["index"]] = record["matched_name"]
 
         return (text, bundle)
 

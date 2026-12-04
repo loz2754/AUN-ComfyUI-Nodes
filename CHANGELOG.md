@@ -6,6 +6,7 @@
 ### Added
 
 ### Changed
+- **AUN Match Replace**: items that share a `find` token now resolve as one group. The first item (top to bottom) whose names match wins, so a slot can handle several possible people (for example `accent2` for John, Adam or Noah). `default_value` is applied once per token only when no item in the group matches, and `valueN` in the bundle reports the value used for that item's token.
 
 ### Fixed
 
