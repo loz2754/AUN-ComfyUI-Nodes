@@ -5,6 +5,8 @@
 
 ### Added
 
+- Kandinsky ImageSR (`AUNKandinskyImageSR`): load a Kandinsky ImageSR 2.0 model folder and upscale an image in one node. The `model_folder` widget lists Diffusers model folders from `models/diffusers` (VAE + pipeline settings); a `quantized` toggle reveals an optional `transformer_override` picker for GGUF/INT8 ConvRot weights from `models/diffusion_models`, filtered to files that carry the official transformer layout. The node is local-only (no Hugging Face download, missing folders raise a missing-model error), the loaded pipeline is cached, and the node outputs `model_name`/`label` for filenaming plus an OBVPM bundle via `set`. `attention` also offers SageAttention (`sage`) when the `sageattention` package is installed, and an `advanced` toggle reveals the three `torch.compile` switches (hiding them keeps their settings). DiT compilation also works with quantized ConvRot transformers (their linears become Dynamo graph breaks). The Diffusers pipeline is vendored under `kandinsky_sr/` (MIT).
+
 ### Changed
 
 ### Fixed

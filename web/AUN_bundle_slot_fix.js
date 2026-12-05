@@ -20,7 +20,7 @@ const AUN_INPUT_CLASSES = new Set([
     "AUNPathFilename", "AUNPathFilenameV2", "AUNPathFilenameVideo", "AUNPathFilenameVideoV2",
     "AUNPathFilenameVideoResolved", "AUNFilenameResolverPreviewV2", "MainFolderManualName",
     "AUNSaveImage", "AUNSaveVideo", "AUNSaveVideoV2", "AUNH3BatchSplit", "AUNH3SplitVideoBatch",
-    "AUNFloat",
+    "AUNFloat", "AUNKandinskyImageSR",
 ]);
 
 function resolveExecNode(root, execId) {
