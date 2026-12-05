@@ -231,11 +231,18 @@ export function findNodesMatching(root, predicate) {
 }
 
 /**
- * Root (workflow-level) graph. Prefers `app.rootGraph` on the modern
- * frontend, falling back to legacy `app.graph`.
+ * Root (workflow-level) graph of the workflow currently on the canvas.
+ * Prefers `canvas.graph.rootGraph`: `app.rootGraph` can lag behind workflow
+ * tab switches on frontend 1.62, which made active-workflow checks resolve
+ * against the first tab. Falls back to `app.rootGraph` / legacy `app.graph`
+ * when the canvas is not ready yet.
  * @returns {object|null} Root graph or null.
  */
 export function getRootGraph() {
+  try {
+    const displayed = app.canvas?.graph?.rootGraph;
+    if (displayed) return displayed;
+  } catch (_) {}
   try {
     return app.rootGraph ?? app.graph ?? null;
   } catch (_) {

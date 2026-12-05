@@ -63,12 +63,18 @@ function goToBookmark(node) {
   const canvas = app.canvas;
   if (!canvas || !canvas.ds) return;
 
+  // Never let a bookmark jump change which workflow is displayed. `app.rootGraph`
+  // is not kept in sync with workflow-tab switches, so compare against the
+  // graph the canvas is actually showing (via getRootGraph).
+  const root = getRootGraph();
+  const ownerRoot = node.graph?.rootGraph ?? null;
+  if (!root || !ownerRoot || ownerRoot !== root) return;
+
   // The bookmark may live inside a subgraph while the canvas shows another
   // graph level. Navigate there first so this.pos is valid.
-  const ownerGraph = node.graph || getVisibleGraph() || getRootGraph();
+  const ownerGraph = node.graph || getVisibleGraph() || root;
   if (ownerGraph && canvas.graph !== ownerGraph) {
-    const root = getRootGraph();
-    navigateToGraph(canvas, root || ownerGraph, ownerGraph);
+    navigateToGraph(canvas, root, ownerGraph);
   }
 
   // Defer one frame: entering a subgraph restores its cached viewport
@@ -110,6 +116,8 @@ function onBookmarkKeydown(event) {
 
 // Single global listener instead of one per bookmark node: nodes in inactive
 // workflow tabs stay alive and used to keep their own window listeners.
+// Load fingerprint so support can confirm the current handler is running.
+window.__AUN_bookmarkHandler = "global-v3";
 window.addEventListener("keydown", onBookmarkKeydown);
 
 app.registerExtension({

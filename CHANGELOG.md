@@ -8,6 +8,7 @@
 ### Changed
 
 ### Fixed
+- Bookmarks now resolve the active workflow from the canvas graph instead of `app.rootGraph`, which frontend 1.62 can leave pointing at an earlier workflow tab. A bookmark jump can no longer change which workflow is displayed; subgraph navigation is unaffected. Added `window.__AUN_bookmarkHandler` as a load fingerprint for diagnostics.
 
 ### Notes
 
