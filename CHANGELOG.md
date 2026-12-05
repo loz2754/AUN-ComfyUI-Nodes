@@ -8,10 +8,19 @@
 ### Changed
 
 ### Fixed
-- Kandinsky ImageSR: collapsing the node now closes the three extra output-slot rows instead of leaving blank space at the bottom, and the converged output labels are blanked while collapsed instead of drawing on top of one another. The node runs its own Collapse Connections (it is in the global extension's skip list) so the collapsed height comes from the slot rows and the label hiding is applied at draw time.
 
 ### Notes
 
+## [2.43.0] - 2026-12-05
+
+### Added
+
+### Changed
+
+### Fixed
+- Kandinsky ImageSR: collapsing the node now closes the three extra output-slot rows instead of leaving blank space at the bottom, and the converged output labels are blanked while collapsed instead of drawing on top of one another. The node runs its own Collapse Connections (it is in the global extension's skip list) so the collapsed height comes from the slot rows and the label hiding is applied at draw time.
+
+### Notes
 ## [2.42.0] - 2026-12-05
 
 ### Added
