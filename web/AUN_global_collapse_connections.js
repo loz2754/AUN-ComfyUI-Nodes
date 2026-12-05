@@ -36,6 +36,9 @@ const SKIP_CLASSES = new Set([
   "AUNMatchReplace",
   "AUNPresetManager",
   "AUNApplyPresetToNode",
+  // Own Collapse Connections (web/AUN_kandinsky_imagesr.js): its four output
+  // slots need the collapsed height computed locally so the extra rows close.
+  "AUNKandinskyImageSR",
   // Own preview-mode toggle (AUN_vhs_video_combine_preview.js) — keep the
   // global collapse system from fighting it.
   "VHS_VideoCombine",
