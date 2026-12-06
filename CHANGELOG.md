@@ -8,10 +8,19 @@
 ### Changed
 
 ### Fixed
-- Keyword FaceID Settings and Keyword Preset Selector compact footers no longer stay on the canvas after switching workflow tabs. The footer registry is now keyed by node identity (node ids restart per workflow, so id-keyed entries collided between tabs), and both nodes hide their footer unless its node lives in the graph the canvas is showing.
 
 ### Notes
 
+## [2.43.2] - 2026-12-06
+
+### Added
+
+### Changed
+
+### Fixed
+- Keyword FaceID Settings and Keyword Preset Selector compact footers no longer stay on the canvas after switching workflow tabs. The footer registry is now keyed by node identity (node ids restart per workflow, so id-keyed entries collided between tabs), and both nodes hide their footer unless its node lives in the graph the canvas is showing.
+
+### Notes
 ## [2.43.1] - 2026-12-05
 
 ### Added
