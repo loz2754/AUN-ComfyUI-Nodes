@@ -176,17 +176,20 @@ function ensureFooter(node) {
   el.className = "AUN-faceid-footer";
   attachCanvasOverlay(el);
   node.__AUN_faceidFooter = el;
-  activeFooters.set(node.id, node);
+  activeFooters.add(node);
   return el;
 }
 
 function disposeFooter(node) {
   node.__AUN_faceidFooter?.remove?.();
   node.__AUN_faceidFooter = null;
-  activeFooters.delete(node.id);
+  activeFooters.delete(node);
 }
 
-const activeFooters = new Map();
+// Tracked by node identity: node ids restart per workflow, so an id-keyed
+// registry collided across workflow tabs and stranded one tab's overlay on
+// screen when the other tab's node reused the same id.
+const activeFooters = new Set();
 
 const skipWidgetNames = new Set([
   "index", "mode", "seed", "strength", "apply_lora", "visible_inputs", "case_sensitive",
@@ -403,7 +406,9 @@ function syncAndPositionFooter(node) {
     return;
   }
 
-  if (node.graph && node.graph !== app.canvas?.graph) {
+  // Inactive workflow tabs keep their graphs and nodes alive, so a footer must
+  // hide unless its node lives in the graph the canvas is showing.
+  if (!node.graph || node.graph !== canvas.graph) {
     el.style.display = "none";
     return;
   }
@@ -506,18 +511,13 @@ function startFooterRAF() {
   if (footerRAF) return;
   function rafLoop() {
     footerRAF = requestAnimationFrame(rafLoop);
-    if (!app?.canvas?.graph) return;
-    const currentGraph = app.canvas.graph;
-    for (const [nodeId, node] of activeFooters) {
-      if (node.type === undefined) {
-        activeFooters.delete(nodeId);
+    for (const node of activeFooters) {
+      if (!node || node.type === undefined) {
+        node?.__AUN_faceidFooter?.remove?.();
+        activeFooters.delete(node);
         continue;
       }
-      if (node.graph !== currentGraph) {
-        const el = node.__AUN_faceidFooter;
-        if (el) el.style.display = "none";
-        continue;
-      }
+      // Hides itself when its workflow is not on screen or it is not compact.
       syncAndPositionFooter(node);
     }
     if (activeFooters.size === 0) {
@@ -572,14 +572,10 @@ function updateVisibility(node) {
 
   if (compact) {
     ensureFooter(node);
-    activeFooters.set(node.id, node);
     scheduleFooterUpdate();
   } else {
     const el = node.__AUN_faceidFooter;
-    if (el) {
-      el.style.display = "none";
-      activeFooters.delete(node.id);
-    }
+    if (el) el.style.display = "none";
   }
 }
 

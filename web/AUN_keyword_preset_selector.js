@@ -143,12 +143,48 @@ function ensureFooter(node) {
   el.className = "AUN-kps-footer";
   attachCanvasOverlay(el);
   node.__AUN_kpsFooter = el;
+  footerNodes.add(node);
+  scheduleFooterUpdate();
   return el;
 }
 
 function disposeFooter(node) {
   node.__AUN_kpsFooter?.remove?.();
   node.__AUN_kpsFooter = null;
+  footerNodes.delete(node);
+}
+
+// Tracked by node identity: node ids restart per workflow, so an id-keyed
+// registry would collide across workflow tabs.
+const footerNodes = new Set();
+
+let footerRAF = null;
+
+// The footer is normally positioned from the node's draw call, which never
+// runs for a background workflow tab. Sweep every registered node so a footer
+// hides as soon as its workflow is no longer the one on screen.
+function startFooterRAF() {
+  if (footerRAF) return;
+  function rafLoop() {
+    footerRAF = requestAnimationFrame(rafLoop);
+    for (const node of footerNodes) {
+      if (!node || node.type === undefined) {
+        node?.__AUN_kpsFooter?.remove?.();
+        footerNodes.delete(node);
+        continue;
+      }
+      syncAndPositionFooter(node);
+    }
+    if (footerNodes.size === 0) {
+      cancelAnimationFrame(footerRAF);
+      footerRAF = null;
+    }
+  }
+  rafLoop();
+}
+
+function scheduleFooterUpdate() {
+  startFooterRAF();
 }
 
 const skipWidgetNames = new Set(["index", "mode", "seed", "strength", "apply_lora", "visible_inputs", "case_sensitive", "reference_phrase", "preset_default"]);
@@ -307,6 +343,14 @@ function syncAndPositionFooter(node) {
     el.style.display = "none";
     return;
   }
+
+  // Inactive workflow tabs keep their graphs and nodes alive, so a footer must
+  // hide unless its node lives in the graph the canvas is showing.
+  if (!node.graph || node.graph !== canvas.graph) {
+    el.style.display = "none";
+    return;
+  }
+
   const canvasRect = canvas.canvas.getBoundingClientRect();
   const scale = canvas.ds.scale || 1;
   const offsetX = canvas.ds.offset?.[0] ?? 0;
