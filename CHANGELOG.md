@@ -8,6 +8,7 @@
 ### Changed
 
 ### Fixed
+- Global Collapse Connections no longer floors a collapsed node at its pre-collapse height: the saved height is only used to restore the node on expand, while a genuinely hand-dragged height is tracked separately as the floor. Multi-output nodes such as `AUNPathFilenameV2` now close their freed output-slot rows instead of showing 1–2 lines of blank space at the bottom.
 
 ### Notes
 

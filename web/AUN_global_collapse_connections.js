@@ -5,6 +5,7 @@ const PK = "collapse_connections";
 const SETTING_ID = "AUN.CollapseConnections.Enabled";
 const SKIP_SETTING_ID = "AUN.CollapseConnections.SkipClasses";
 const USER_HEIGHT_KEY = "__aun_gc_userHeight";
+const PINNED_HEIGHT_KEY = "__aun_gc_pinnedHeight";
 
 const SKIP_CLASSES = new Set([
   "AUNInputs", "AUNInputsBasic", "AUNInputsRefine", "AUNInputsRefineBasic",
@@ -96,8 +97,11 @@ function applyCollapseState(node) {
       const no = this.outputs?.length || 0;
       const rows = Math.max(ni, no);
       const collapsedH = s[1] - Math.max(0, rows - 1) * LiteGraph.NODE_SLOT_HEIGHT;
-      const userH = this.properties?.[USER_HEIGHT_KEY];
-      s[1] = Math.max(collapsedH, userH || 0);
+      // Only a height the user set by hand is a floor. The pre-collapse
+      // height saved for expand-restore already includes every output-slot
+      // row, so using it here would keep the freed rows visible as blank space.
+      const pinnedH = this.properties?.[PINNED_HEIGHT_KEY];
+      s[1] = Math.max(collapsedH, pinnedH || 0);
     }
     return s;
   };
@@ -161,7 +165,9 @@ function applyNodeCollapse(node, goingToCollapse) {
         delete slot.label;
       }
     }
-    const expandedH = node.properties[USER_HEIGHT_KEY] || node.computeSize()[1];
+    const savedH = node.properties[USER_HEIGHT_KEY];
+    const pinnedH = node.properties[PINNED_HEIGHT_KEY];
+    const expandedH = Math.max(savedH || node.computeSize()[1], pinnedH || 0);
     node.setSize([node.size[0], expandedH]);
     delete node.properties[USER_HEIGHT_KEY];
   }
@@ -209,6 +215,49 @@ export function setNodeCollapseConnections(node, collapse) {
 // Resolve a controller node's targets against the live graph is handled by the
 // AUNCollapseConnectionsController web extension (AUN_collapse_connections_controller.js),
 // which resolves targets itself and calls setNodeCollapseConnections per node.
+
+function recordPinnedHeight(node) {
+  const height = Number(node.size?.[1]);
+  if (!Number.isFinite(height) || height <= 0) return;
+  node.properties = node.properties || {};
+  node.properties[PINNED_HEIGHT_KEY] = height;
+}
+
+// Track a height the user set by dragging the resize corner. Layout and
+// computeSize resizes must never become a floor, or collapse can never close
+// the output-slot rows it freed.
+function installPinnedHeightTracking(node) {
+  const origResize = node.onResize;
+  node.onResize = function () {
+    const result = origResize?.apply(this, arguments);
+    if (!globalDefault) return result;
+    // The canvas sets resizing_node for the whole corner drag on the classic
+    // canvas; that is the reliable "the user sized this" signal.
+    if (app?.canvas?.resizing_node === this) {
+      recordPinnedHeight(this);
+      return result;
+    }
+    // Classic canvas reports resizing_node (null when not dragging): trust it
+    // alone so layout resizes are never mistaken for a hand-size.
+    if (app?.canvas && "resizing_node" in app.canvas) return result;
+    // Renderers without resizing_node: compare once the resize settles.
+    clearTimeout(this.__aun_gc_pinTimer);
+    const self = this;
+    this.__aun_gc_pinTimer = setTimeout(() => {
+      if (!globalDefault) return;
+      const h = Number(self.size?.[1]);
+      if (!Number.isFinite(h) || h <= 0) return;
+      if (typeof self.computeSize === "function") {
+        try {
+          const floor = Number(self.computeSize()[1]);
+          if (Number.isFinite(floor) && Math.abs(h - floor) <= 1) return;
+        } catch (err) {}
+      }
+      recordPinnedHeight(self);
+    }, 150);
+    return result;
+  };
+}
 
 function hookNode(node) {
   if (!node || node.__aun_global_collapse_hooked) return;
@@ -281,17 +330,23 @@ function hookNode(node) {
   };
 
   node.__aun_global_collapse_hooked = true;
+  installPinnedHeightTracking(node);
 }
 
 function cleanupAllNodes(graph) {
   if (!graph?._nodes) return;
   for (const node of graph._nodes) {
     if (!node.__aun_global_collapse_hooked) continue;
+    clearTimeout(node.__aun_gc_pinTimer);
     if (node.properties?.[USER_HEIGHT_KEY] != null) {
-      const h = node.properties[USER_HEIGHT_KEY] || node.computeSize()[1];
+      const h = Math.max(
+        node.properties[USER_HEIGHT_KEY] || node.computeSize()[1],
+        node.properties[PINNED_HEIGHT_KEY] || 0
+      );
       node.setSize([node.size[0], h]);
       delete node.properties[USER_HEIGHT_KEY];
     }
+    delete node.properties?.[PINNED_HEIGHT_KEY];
     if (node.properties?.[PK]) {
       node.properties[PK] = false;
       applyCollapseState(node);
