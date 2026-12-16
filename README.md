@@ -115,8 +115,8 @@ Use `AUN Preset Manager` with `runs_per_row` and `counter_target` to run a whole
 
 1. Add `AUN Text Index Switch 4` (`AUNTextIndexSwitch4`) for the positive prompt, put the prompts in slots 1..N, and set its mode to **Select**. The first line of each slot is the label/title (used in filenames and previews); put the actual prompt on the second line. Leave its `index` widget unlinked — the manager writes it.
 2. Add `AUN Preset Manager` and set `node_identifier` to the loader (`AUN Inputs Basic` in the example), `runs_per_row` = N, `counter_target` = the text switch's node ID, and `counter_widget` = `index`.
-3. In Setup, create one preset row per checkpoint (or import the JSON above), set `manual_preset` = Sequential, `match_keywords` = No, and `visible_rows` = the number of checkpoints.
-4. Queue `checkpoints × prompts` runs (batch count). The manager holds each checkpoint for N runs while the switch's index steps 1..N, so every prompt runs before the checkpoint changes.
+3. In Setup, create one preset row per checkpoint (or import the JSON above), set `manual_preset` = Sequential, `match_keywords` = No, and `visible_rows` = the number of checkpoints. Enable `auto_queue` to queue the sweep in one click, or use the **Sweep** title-bar button. Set `seed_increment` = 1 to use the same seed for every run in a sweep and +1 on each new sweep.
+4. Queue `checkpoints × prompts` runs (automatic with `auto_queue` or **Sweep**). The manager holds each checkpoint for N runs while the switch's index steps 1..N, so every prompt runs before the checkpoint changes.
 5. Use the title-bar Reset button to start the next sweep at the first checkpoint and prompt.
 
 Your setup: `AUN Text Index Switch 4` -> `CLIP Text Encode`; `AUN Preset Manager` -> `AUN Inputs Basic` (`ckpt_name`) and -> `AUN Text Index Switch 4` (`index`)

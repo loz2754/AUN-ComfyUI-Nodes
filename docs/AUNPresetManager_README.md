@@ -47,6 +47,9 @@ ComfyUI evaluates `IS_CHANGED` and caches node outputs after validation. If a wi
 | `runs_per_row` | INT 1..10000 | How many queued runs stay on each row before advancing. `1` restores the old one-row-per-run behaviour. |
 | `counter_target` | STRING | Optional node ID/title whose widget receives the current run-in-row index (`1..runs_per_row`) on every queued run. Comma-separated for multiple targets. |
 | `counter_widget` | STRING | Widget name on `counter_target` that receives the run index. Default `index`. |
+| `auto_queue` | BOOLEAN | When enabled with `manual_preset = Sequential`, a Queue click submits `visible_rows × runs_per_row` prompts (multiplied by the queue batch count) so the whole cycle is queued in one click. |
+| `seed_increment` | INT 0.. | `0` = off. When > 0 with `manual_preset = Sequential`, every prompt in one sweep uses the same seed in the target's seed widget, and each new sweep adds this amount. The first sweep reads the target's current seed. |
+| `seed_widget` | STRING | Target widget that receives the sweep seed. Default `seed`. |
 
 `preset_data` and `reset_token` are hidden from the canvas; the other widgets are visible and are hidden in compact mode.
 
@@ -91,8 +94,10 @@ Import format:
 - **Sequential**: advances one row per `runs_per_row` queued runs (one per run when `runs_per_row = 1`) and wraps at `visible_rows`. Running the full set returns to row 1 automatically.
 - **Random**: picks a random row each time. With `runs_per_row > 1`, a random row is held for N runs before rolling again.
 - **Reset** (title-bar button or *AUN: Restart cycle at row 1*) restarts the next queued prompt at row 1 / run 1. It is one-shot: the rest of that batch continues from row 1/run 1. This is useful after stopping mid-sweep, which otherwise continues from the stopped row.
+- **Sweep** (title-bar button, visible in Sequential mode) queues one full sweep of `visible_rows × runs_per_row` prompts; *AUN: Queue full sweep* in the node menu does the same. **auto_queue** makes ordinary Queue clicks expand to that count automatically (queue batch count × sweep).
+- **seed_increment** locks every prompt in a sweep to one seed and advances it on the next sweep. For example `seed_increment = 1` with `visible_rows × runs_per_row = 12` runs all 12 prompts with seed `100`, then the next sweep uses `101`. The seed is written into the target's `seed_widget` (default `seed`) at queue time; the first sweep reads the target's current seed. **Set the target node's `control_after_generate` to `fixed` while using `seed_increment`** — ComfyUI's own `increment`/`randomize` option steps the seed widget after every queued prompt and will make the Inputs node's seed advance by 1 per run. Reset restarts row 1 and starts a new sweep (so the next sweep seed advances); Clear queue stops the remaining prompts. State is in memory like the cycling state, so a restart re-reads the target seed.
 - **runs_per_row** holds the row and increments an internal run index. **counter_target** writes that index at queue time, so another node (typically a text index switch in **Select** mode) sees the right index before validation/caching.
-- A full sweep normally queues `rows × runs_per_row` prompts (batch count). `batch_size` multiplies images per prompt; it does not advance the row faster.
+- A full sweep is `rows × runs_per_row` prompts. Enable `auto_queue` to make a normal Queue click submit that many prompts automatically (the queue batch count multiplies it), or click **Sweep** in the title bar (or *AUN: Queue full sweep* in the node menu) to queue one full sweep explicitly. `batch_size` multiplies images per prompt; it does not advance the row faster. If several managers have `auto_queue` enabled, the largest sweep count is used.
 - The footer preview shows the selected row/name and, when `runs_per_row > 1`, `run x/N`. Model/sampler/scheduler/LoRA values use the same short names as filenames, and long tokens wrap instead of spilling out of the node.
 
 ## Recipes
@@ -120,8 +125,9 @@ This is the `runs_per_row` + `counter_target` pattern. See the ready-made exampl
    - `counter_widget` = `index`;
    - `visible_rows` = number of checkpoints;
    - `manual_preset = Sequential`, `match_keywords = No`.
+   - optionally enable `auto_queue` (or use the **Sweep** title-bar button) to queue the full sweep in one click.
 3. Setup: create one row per checkpoint, containing `ckpt_name` (or your model widget).
-4. Queue `checkpoints × runs_per_row` runs.
+4. Queue the sweep: `checkpoints × runs_per_row` runs (automatic with `auto_queue`, or one click on **Sweep**).
 
 The checkpoint stays for all prompts, the switch index steps 1..N, and then the next checkpoint starts at prompt 1. Both values are fixed at queue time, so stopping/cancelling cannot desynchronise them.
 

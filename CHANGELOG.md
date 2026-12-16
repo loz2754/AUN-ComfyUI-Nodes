@@ -4,6 +4,9 @@
 ## [Unreleased]
 
 ### Added
+- Preset Manager: new `auto_queue` boolean. When enabled with `manual_preset = Sequential`, a normal Queue click submits `visible_rows × runs_per_row` prompts (multiplied by the queue batch count) so a full cycle is queued in one click. Also added a **Sweep** title-bar button and *AUN: Queue full sweep* menu action that queue one full sweep (`visible_rows × runs_per_row`) explicitly, plus an *AUN: Auto-queue sweep* menu toggle.
+- Preset Manager: new `seed_increment` / `seed_widget` inputs. With `seed_increment > 0` in Sequential mode, every prompt of a sweep uses the same seed (read from the target's seed widget on the first sweep) and each new sweep adds `seed_increment`. Works with `auto_queue` and the Sweep button. Set the target's `control_after_generate` to fixed so ComfyUI does not step the seed widget per queued prompt.
+- Preset Manager: the graphToPrompt sync now sends the live value of every widget (including hidden `seed_increment`, `runs_per_row`, etc.) so newer frontends cannot drop or stale them from the queued prompt.
 
 ### Changed
 

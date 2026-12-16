@@ -19,10 +19,30 @@ const TITLE_H = 28;
 const FOOTER_H = 76;
 const FOOTER_PAD = 6;
 const FOOTER_BOTTOM = 6;
+const MAX_QUEUE_PROMPTS = 10000;
+let presetSweepQueuing = false;
+
+// Newer frontends can drop hidden widgets from node.widgets (reactive
+// presented view). Keep a snapshot so compact-mode widgets such as
+// seed_increment / runs_per_row / preset_data stay readable and serializable.
+function snapshotAllWidgets(node) {
+  if (!node) return;
+  const widgets = Array.isArray(node.widgets) ? node.widgets : [];
+  if (!widgets.length) return;
+  node.__AUN_allWidgets = [...widgets];
+}
+
+function getPmWidget(node, name) {
+  const direct = getWidget(node, name);
+  if (direct) return direct;
+  const all = node?.__AUN_allWidgets;
+  if (Array.isArray(all)) return all.find((w) => w?.name === name) ?? null;
+  return null;
+}
 
 function parsePresetData(node) {
   try {
-    const raw = String(getWidget(node, "preset_data")?.value ?? "");
+    const raw = String(getPmWidget(node, "preset_data")?.value ?? "");
     const parsed = JSON.parse(raw || "[]");
     if (Array.isArray(parsed)) return { rows: parsed };
     if (parsed && Array.isArray(parsed.rows)) return parsed;
@@ -33,9 +53,48 @@ function parsePresetData(node) {
 }
 
 function getVisibleRows(node) {
-  const w = getWidget(node, "visible_rows");
+  const w = getPmWidget(node, "visible_rows");
   const val = w?.value;
   return Number.isFinite(val) ? Math.max(1, Math.min(MAX_ROWS, Math.floor(val))) : 5;
+}
+
+function getRunsPerRow(node) {
+  const val = Number(getPmWidget(node, "runs_per_row")?.value ?? 1);
+  return Number.isFinite(val) ? Math.max(1, Math.floor(val)) : 1;
+}
+
+function isPresetManagerNode(node) {
+  return !!node && (node.comfyClass === NODE_CLASS || node.type === NODE_CLASS);
+}
+
+function isTruthyWidget(node, name) {
+  const v = getPmWidget(node, name)?.value;
+  return v === true || v === 1 || String(v).toLowerCase() === "true";
+}
+
+// Effective cycling mode, mirroring resolve_preset_selection on the backend:
+// legacy cycle_mode wins when set, otherwise Sequential/Random are encoded in
+// the manual_preset dropdown.
+function getCycleMode(node) {
+  const legacy = String(getPmWidget(node, "cycle_mode")?.value ?? "").trim();
+  if (legacy && legacy !== "Off") return legacy;
+  const mp = String(getPmWidget(node, "manual_preset")?.value ?? "").trim().toLowerCase();
+  if (mp === "sequential") return "Sequential";
+  if (mp === "random") return "Random";
+  return "Off";
+}
+
+function getSweepCount(node) {
+  return getVisibleRows(node) * getRunsPerRow(node);
+}
+
+function clampPromptCount(count) {
+  const n = Math.max(1, Math.floor(Number(count) || 1));
+  if (n > MAX_QUEUE_PROMPTS) {
+    console.warn(`[AUN] Preset Manager: clamped ${n} queued prompts to ${MAX_QUEUE_PROMPTS}.`);
+    return MAX_QUEUE_PROMPTS;
+  }
+  return n;
 }
 
 // True when manual_index is wired. The manual_preset widget is then only a
@@ -105,14 +164,14 @@ function getLastMatch(node) {
 // executing. Used before the first run and whenever settings change; the
 // executed event replaces it with the real match.
 function computeLocalPreview(node) {
-  const presetDataRaw = String(getWidget(node, "preset_data")?.value ?? "");
+  const presetDataRaw = String(getPmWidget(node, "preset_data")?.value ?? "");
   let data = null;
   try { data = JSON.parse(presetDataRaw); } catch { data = null; }
   const rows = data && Array.isArray(data.rows)
     ? data.rows.filter((r) => r && typeof r === "object").slice(0, getVisibleRows(node))
     : [];
 
-  const mpRaw = String(getWidget(node, "manual_preset")?.value ?? "1");
+  const mpRaw = String(getPmWidget(node, "manual_preset")?.value ?? "1");
   let manualN = parseInt(mpRaw, 10);
   if (Number.isNaN(manualN)) {
     const idx = rows.findIndex((r) => String(r?.name ?? "").trim() === mpRaw.trim());
@@ -122,9 +181,9 @@ function computeLocalPreview(node) {
 
   let index = 0;
   let keyword = "";
-  if (getWidget(node, "match_keywords")?.value === "Yes") {
-    const caseSensitive = getWidget(node, "case_sensitive")?.value === true;
-    const ref = String(getWidget(node, "reference_phrase")?.value ?? "");
+  if (getPmWidget(node, "match_keywords")?.value === "Yes") {
+    const caseSensitive = getPmWidget(node, "case_sensitive")?.value === true;
+    const ref = String(getPmWidget(node, "reference_phrase")?.value ?? "");
     if (ref) {
       const search = caseSensitive ? ref : ref.toLowerCase();
       for (let i = 0; i < rows.length; i++) {
@@ -229,7 +288,7 @@ function buildPreviewText(node) {
     const parts = [];
     const rowName = (function () {
       try {
-        const pd = JSON.parse(String(getWidget(node, "preset_data")?.value ?? "{}"));
+        const pd = JSON.parse(String(getPmWidget(node, "preset_data")?.value ?? "{}"));
         const rows = Array.isArray(pd?.rows) ? pd.rows : (Array.isArray(pd) ? pd : []);
         const r = rows[preview.index - 1];
         return r && r.name ? String(r.name).trim() : "";
@@ -255,7 +314,7 @@ function buildPreviewText(node) {
     } else if (values && typeof values === "object") {
       let included = null;
       try {
-        const pd = JSON.parse(String(getWidget(node, "preset_data")?.value ?? "{}"));
+        const pd = JSON.parse(String(getPmWidget(node, "preset_data")?.value ?? "{}"));
         if (Array.isArray(pd?.widgets)) included = new Set(pd.widgets);
       } catch {}
       for (const [k, v] of Object.entries(values)) {
@@ -266,7 +325,7 @@ function buildPreviewText(node) {
     }
     return parts.join("  ");
   }
-  const mp = getWidget(node, "manual_preset");
+  const mp = getPmWidget(node, "manual_preset");
   return `preset ${mp?.value ?? 1}`;
 }
 
@@ -275,7 +334,7 @@ function buildPreviewText(node) {
 // ------------------------------------------------------------------
 
 function getTargetTitle(node) {
-  const ident = String(getWidget(node, "node_identifier")?.value ?? "").trim();
+  const ident = String(getPmWidget(node, "node_identifier")?.value ?? "").trim();
   if (!ident) return null;
   const ids = ident.split(",").map((x) => x.trim()).filter(Boolean);
   const titles = ids.map((x) => {
@@ -304,7 +363,7 @@ function applyAutoTitle(node, targetTitle, defaultTitle) {
 // ------------------------------------------------------------------
 
 function getLiveTargetNames(node) {
-  const ident = String(getWidget(node, "node_identifier")?.value ?? "").trim();
+  const ident = String(getPmWidget(node, "node_identifier")?.value ?? "").trim();
   const target = ident ? findNodeByIdentifier(node.graph || app?.graph, ident, node) : null;
   if (!target) return [];
   return (target.widgets || [])
@@ -313,7 +372,7 @@ function getLiveTargetNames(node) {
 }
 
 function getOutputLabelNames(node) {
-  const presetDataRaw = String(getWidget(node, "preset_data")?.value ?? "");
+  const presetDataRaw = String(getPmWidget(node, "preset_data")?.value ?? "");
   let data = null;
   try { data = JSON.parse(presetDataRaw); } catch { data = null; }
   if (data && Array.isArray(data.widgets)) {
@@ -330,7 +389,7 @@ function retargetPresetData(node) {
   const names = getLiveTargetNames(node);
   if (!names.length) return; // target not found — keep existing data untouched
 
-  const w = getWidget(node, "preset_data");
+  const w = getPmWidget(node, "preset_data");
   if (!w) return;
   let data = null;
   try { data = JSON.parse(String(w.value ?? "")); } catch { data = null; }
@@ -380,16 +439,18 @@ function updateVisibility(node) {
     node.__AUN_lastMatch = null;
   }
 
-  for (const name of ["visible_rows", "case_sensitive", "match_keywords", "node_identifier", "runs_per_row", "counter_target", "counter_widget"]) {
-    applyWidgetHiddenState(getWidget(node, name), compact);
+  for (const name of ["visible_rows", "case_sensitive", "match_keywords", "node_identifier", "runs_per_row", "counter_target", "counter_widget", "auto_queue", "seed_increment", "seed_widget"]) {
+    applyWidgetHiddenState(getPmWidget(node, name), compact);
   }
-  applyWidgetHiddenState(getWidget(node, "preset_data"), true);
-  applyWidgetHiddenState(getWidget(node, "reset_token"), true);
+  applyWidgetHiddenState(getPmWidget(node, "preset_data"), true);
+  applyWidgetHiddenState(getPmWidget(node, "reset_token"), true);
+  const sweepBtn = node.__AUN_sweepTitleButton;
+  if (sweepBtn) sweepBtn.__aunHidden = getCycleMode(node) !== "Sequential";
   // With an external index the combo is a fallback only; hide it in compact
   // mode when the footer is there to show the resolved preset, so the two
   // cannot disagree.
   applyWidgetHiddenState(
-    getWidget(node, "manual_preset"),
+    getPmWidget(node, "manual_preset"),
     compact && indexLinked && isFooterVisible(node),
   );
 
@@ -399,7 +460,7 @@ function updateVisibility(node) {
   applySlotLabels(node, compact);
   applyAutoTitle(node, getTargetTitle(node), "Preset Manager");
 
-   const mpW = getWidget(node, "manual_preset");
+   const mpW = getPmWidget(node, "manual_preset");
    if (mpW) {
      const rows = parsePresetData(node)?.rows || [];
      const opts = Array.from({ length: count }, (_, i) => {
@@ -635,11 +696,67 @@ function installSetupTitleButton(node) {
 
 function resetPresetCycle(node) {
   if (!node) return;
-  const w = getWidget(node, "reset_token");
+  const w = getPmWidget(node, "reset_token");
   if (w) w.value = (Number(w.value) || 0) + 1;
   node.__AUN_lastMatch = null;
   node.__AUN_localPreview = computeLocalPreview(node);
   forceRedraw(node);
+}
+
+// ------------------------------------------------------------------
+// Automatic full-sweep queueing (auto_queue + Sweep title button)
+// ------------------------------------------------------------------
+
+// A sequential cycle visits visible_rows x runs_per_row prompts. Backend
+// cycling advances once per queued prompt, so queueing that many copies is
+// all a full sweep needs. Multiple auto-enabled managers use the largest
+// sweep so every manager completes its cycle.
+function getAutoQueueSweep(graph) {
+  let sweep = 0;
+  for (const node of graph?._nodes || []) {
+    if (!isPresetManagerNode(node)) continue;
+    if (!isTruthyWidget(node, "auto_queue")) continue;
+    if (getCycleMode(node) !== "Sequential") continue;
+    sweep = Math.max(sweep, getSweepCount(node));
+  }
+  return sweep;
+}
+
+async function queuePresetSweep(node) {
+  if (!app || typeof app.queuePrompt !== "function") return;
+  if (!node || getCycleMode(node) !== "Sequential") return;
+  const count = clampPromptCount(getSweepCount(node));
+  const prev = presetSweepQueuing;
+  presetSweepQueuing = true;
+  try {
+    // Queue one prompt at a time (batchCount = 1) so every frontend version
+    // submits exactly `count` prompts; the bypass flag stops the queue patch
+    // from expanding each one again.
+    for (let i = 0; i < count; i++) {
+      await app.queuePrompt(0, 1);
+    }
+  } catch (err) {
+    console.warn("[AUN] Preset Manager: Queue sweep failed", err);
+  } finally {
+    presetSweepQueuing = prev;
+  }
+}
+
+function patchAutoQueue() {
+  if (!app || typeof app.queuePrompt !== "function" || app.__AUN_pm_queuePatched) return;
+  app.__AUN_pm_queuePatched = true;
+  const origQueuePrompt = app.queuePrompt.bind(app);
+  app.queuePrompt = async function patchedPresetQueuePrompt(number, batchCount = 1, ...rest) {
+    let count = batchCount;
+    if (!presetSweepQueuing) {
+      const sweep = getAutoQueueSweep(this?.graph || app?.graph);
+      if (sweep > 1) {
+        const base = Math.max(1, Math.floor(Number(batchCount ?? 1)) || 1);
+        count = clampPromptCount(base * sweep);
+      }
+    }
+    return origQueuePrompt(number, count, ...rest);
+  };
 }
 
 function installResetTooltipWatcher() {
@@ -654,28 +771,43 @@ function installResetTooltipWatcher() {
     "body.AUN-pm-reset-hover .node-tooltip { display: none !important; }",
   );
 
-  const tooltipText = "Restart the cycle at row 1 for the next run.\nThe rest of the batch continues from there.";
+  const resetTooltipText = "Restart the cycle at row 1 for the next run.\nThe rest of the batch continues from there.";
+  const sweepTooltipText = (node) => {
+    const rows = getVisibleRows(node);
+    const runs = getRunsPerRow(node);
+    return `Queue a full sweep: ${rows} \u00d7 ${runs} = ${rows * runs} prompts.`;
+  };
   let hoveredNode = null;
+  let hoveredText = "";
 
   const update = (event) => {
     const graph = app.canvas?.graph || app.graph;
     const mouse = app.canvas?.graph_mouse;
     let hit = null;
+    let text = "";
     if (Array.isArray(mouse) && Array.isArray(graph?._nodes)) {
       for (const node of graph._nodes) {
-        const btn = node?.__AUN_resetTitleButton;
-        if (!btn || !btn.visible || node.flags?.collapsed) continue;
-        if (btn.isPointInside(mouse[0] - node.pos[0], mouse[1] - node.pos[1])) {
+        if (!node || node.flags?.collapsed) continue;
+        const sweepBtn = node.__AUN_sweepTitleButton;
+        if (sweepBtn?.visible && !sweepBtn.__aunHidden && sweepBtn.isPointInside(mouse[0] - node.pos[0], mouse[1] - node.pos[1])) {
           hit = node;
+          text = sweepTooltipText(node);
+          break;
+        }
+        const resetBtn = node.__AUN_resetTitleButton;
+        if (resetBtn?.visible && resetBtn.isPointInside(mouse[0] - node.pos[0], mouse[1] - node.pos[1])) {
+          hit = node;
+          text = resetTooltipText;
           break;
         }
       }
     }
-    if (hit === hoveredNode) return;
+    if (hit === hoveredNode && text === hoveredText) return;
     hoveredNode = hit;
+    hoveredText = text;
     document.body.classList.toggle("AUN-pm-reset-hover", !!hit);
     if (hit) {
-      showTooltipAtPos(event.clientX, event.clientY, tooltipText, { delay: 150 });
+      showTooltipAtPos(event.clientX, event.clientY, text, { delay: 150 });
     } else {
       hideTooltip();
     }
@@ -684,6 +816,7 @@ function installResetTooltipWatcher() {
   app.canvas.canvas.addEventListener("pointermove", update, { passive: true });
   app.canvas.canvas.addEventListener("pointerleave", () => {
     hoveredNode = null;
+    hoveredText = "";
     document.body.classList.remove("AUN-pm-reset-hover");
     hideTooltip();
   }, { passive: true });
@@ -752,6 +885,71 @@ function installResetTitleButton(node) {
   installResetTooltipWatcher();
 }
 
+function installSweepTitleButton(node) {
+  if (node.__AUN_pm_sweepTitleInstalled) return;
+  if (typeof node.addTitleButton !== "function") return;
+  node.__AUN_pm_sweepTitleInstalled = true;
+
+  const sweepW = 64;
+  const BTN_H = 18;
+  const btn = node.addTitleButton({
+    name: "AUN_pm_sweep",
+    text: "Sweep",
+    fontSize: 11,
+    height: BTN_H,
+    cornerRadius: 4,
+  });
+  btn.__aunHidden = getCycleMode(node) !== "Sequential";
+  btn.getWidth = function getWidth() { return this.visible && !this.__aunHidden ? sweepW : 0; };
+  btn.draw = function draw(ctx, x, y) {
+    if (!this.visible || this.__aunHidden) return;
+    const x0 = x + (this.xOffset || 0);
+    const y0 = y + (this.yOffset || 0);
+    const h = this.height || BTN_H;
+    this._last_area = [x0, y0, sweepW, h];
+    const mouse = app?.canvas?.graph_mouse;
+    const local = Array.isArray(mouse) && Array.isArray(node.pos)
+      ? [mouse[0] - node.pos[0], mouse[1] - node.pos[1]]
+      : null;
+    const hovered = !!local && local[0] >= x0 - 0.5 && local[0] <= x0 + sweepW + 0.5 && local[1] >= y0 - 0.5 && local[1] <= y0 + h + 0.5;
+    ctx.save();
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") ctx.roundRect(x0 + 0.5, y0 + 0.5, sweepW - 1, h - 1, 4);
+    else ctx.rect(x0 + 0.5, y0 + 0.5, sweepW - 1, h - 1);
+    ctx.fillStyle = hovered ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.14)";
+    ctx.fill();
+    ctx.strokeStyle = hovered ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.32)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = hovered ? "#ffffff" : "#dbe4ff";
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("\u25b6 Sweep", x0 + sweepW / 2, y0 + h / 2 + 0.5);
+    ctx.restore();
+  };
+  btn.isPointInside = function isPointInside(x, y) {
+    if (this.__aunHidden) return false;
+    const a = this._last_area;
+    if (!a) return false;
+    return x >= a[0] && x <= a[0] + a[2] && y >= a[1] && y <= a[1] + a[3];
+  };
+  node.__AUN_sweepTitleButton = btn;
+
+  const origOnTitleButtonClick = node.onTitleButtonClick?.bind(node);
+  node.onTitleButtonClick = function onTitleButtonClick(button, canvas) {
+    if (button && button.name === "AUN_pm_sweep") {
+      document.body.classList.remove("AUN-pm-reset-hover");
+      hideTooltip();
+      queuePresetSweep(this);
+      return;
+    }
+    if (origOnTitleButtonClick) origOnTitleButtonClick(button, canvas);
+  };
+
+  installResetTooltipWatcher();
+}
+
 // ------------------------------------------------------------------
 // Prompt sync: guarantee the live preset_data string reaches the queue.
 // Newer frontends can serialize hidden widgets as stale/empty values; the
@@ -770,32 +968,51 @@ function patchPromptPresetData() {
       if (!prompt || typeof prompt !== "object") return result;
       const graphRef = graph || app?.graph;
       for (const node of graphRef?._nodes || []) {
-        if (node?.comfyClass !== NODE_CLASS && node?.type !== NODE_CLASS) continue;
+        if (!isPresetManagerNode(node)) continue;
         const entry = prompt[String(node.id)];
         if (!entry || typeof entry !== "object") continue;
-        const raw = getWidget(node, "preset_data")?.value;
-        if (typeof raw !== "string") continue;
         const inputs = (entry.inputs ||= {});
-        // A linked preset_data would be a [nodeId, slot] link — never clobber it.
-        const current = inputs.preset_data;
-        if (Array.isArray(current) && current.length === 2) continue;
-        inputs.preset_data = raw;
-        // Hidden widgets can serialize stale values on newer frontends; the
-        // Reset button bumps reset_token, so always send the live value.
-        const tokenWidget = getWidget(node, "reset_token");
-        const tokenCurrent = inputs.reset_token;
-        if (tokenWidget && !(Array.isArray(tokenCurrent) && tokenCurrent.length === 2)) {
-          inputs.reset_token = tokenWidget.value;
+        // Hidden widgets can serialize stale/missing values on newer
+        // frontends, so always send the live primitive value for every
+        // widget (preset_data, reset_token, seed_increment, runs_per_row...).
+        // Prefer the live presented widgets; the snapshot supplies hidden
+        // ones the frontend dropped from node.widgets.
+        const seenWidgets = new Set();
+        const widgets = [
+          ...(node.widgets || []),
+          ...(Array.isArray(node.__AUN_allWidgets) ? node.__AUN_allWidgets : []),
+        ];
+        for (const widget of widgets) {
+          if (!widget?.name || seenWidgets.has(widget.name)) continue;
+          seenWidgets.add(widget.name);
+          if (widget.options?.serialize === false || widget.serialize === false) continue;
+          const current = inputs[widget.name];
+          // A linked input is a [nodeId, slot] pair — never clobber it.
+          if (Array.isArray(current) && current.length === 2) continue;
+          let value = widget.value;
+          if (
+            value !== null &&
+            typeof value === "object" &&
+            !Array.isArray(value) &&
+            typeof value.value !== "object"
+          ) {
+            value = value.value;
+          }
+          const t = typeof value;
+          if (t === "string" || t === "number" || t === "boolean") {
+            inputs[widget.name] = value;
+          }
         }
       }
     } catch (err) {
-      console.warn("[AUN] preset_data prompt sync failed", err);
+      console.warn("[AUN] preset_manager prompt sync failed", err);
     }
     return result;
   };
 }
 
 patchPromptPresetData();
+patchAutoQueue();
 
 // ------------------------------------------------------------------
 // Extension registration
@@ -807,6 +1024,7 @@ app.registerExtension({
   async beforeRegisterNodeDef(nodeType, nodeData) {
     if (nodeData.name !== NODE_CLASS) return;
     patchPromptPresetData();
+    patchAutoQueue();
 
     const origComputeSize = nodeType.prototype.computeSize;
     if (typeof origComputeSize === "function") {
@@ -823,8 +1041,9 @@ app.registerExtension({
     const onNodeCreated = nodeType.prototype.onNodeCreated;
     nodeType.prototype.onNodeCreated = function () {
       onNodeCreated?.apply(this, arguments);
+      snapshotAllWidgets(this);
 
-      const vis = getWidget(this, "visible_rows");
+      const vis = getPmWidget(this, "visible_rows");
       if (vis && !vis.__aun_pm_hooked) {
         vis.__aun_pm_hooked = true;
         const orig = vis.callback;
@@ -834,7 +1053,7 @@ app.registerExtension({
         };
       }
 
-      const mpW = getWidget(this, "manual_preset");
+      const mpW = getPmWidget(this, "manual_preset");
       if (mpW && !mpW.__aun_pm_hooked) {
         mpW.__aun_pm_hooked = true;
         const orig = mpW.callback;
@@ -844,7 +1063,7 @@ app.registerExtension({
         };
       }
 
-      const identW = getWidget(this, "node_identifier");
+      const identW = getPmWidget(this, "node_identifier");
       if (identW && !identW.__aun_pm_hooked) {
         identW.__aun_pm_hooked = true;
         const orig = identW.callback;
@@ -882,12 +1101,14 @@ app.registerExtension({
 
       installSetupTitleButton(this);
       installResetTitleButton(this);
+      installSweepTitleButton(this);
       requestAnimationFrame(() => updateVisibility(this));
     };
 
     const onConfigure = nodeType.prototype.onConfigure;
     nodeType.prototype.onConfigure = function () {
       onConfigure?.apply(this, arguments);
+      snapshotAllWidgets(this);
       requestAnimationFrame(() => {
         updateVisibility(this);
         repairOversizedNode(this);
@@ -930,6 +1151,24 @@ app.registerExtension({
        options.push({
          content: "AUN: Restart cycle at row 1",
          callback: () => resetPresetCycle(this),
+       });
+       if (getCycleMode(this) === "Sequential") {
+         options.push({
+           content: `AUN: Queue full sweep (${getSweepCount(this)} prompts)`,
+           callback: () => { queuePresetSweep(this); },
+         });
+       }
+       options.push({
+         content: isTruthyWidget(this, "auto_queue")
+           ? "AUN: Auto-queue sweep (on)"
+           : "AUN: Auto-queue sweep (off)",
+         callback: () => {
+           const w = getPmWidget(this, "auto_queue");
+           if (!w) return;
+           w.value = !isTruthyWidget(this, "auto_queue");
+           updateVisibility(this);
+           forceRedraw(this);
+         },
        });
        options.push({
          content: isFooterVisible(this) ? "AUN: Hide footer" : "AUN: Show footer",

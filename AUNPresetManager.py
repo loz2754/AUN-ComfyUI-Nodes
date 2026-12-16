@@ -216,7 +216,7 @@ def _cycle_index(mode, key, visible_rows, queue_time=False, reset_token=None, ru
     runs = max(1, int(runs_per_row or 1))
     st = _CYCLE_STATE.setdefault(
         str(key),
-        {"last": 0, "run_in_row": 0, "pending": None, "pending_run": 1, "token": None},
+        {"last": 0, "run_in_row": 0, "pending": None, "pending_run": 1, "token": None, "seed": None},
     )
     # The Reset button bumps reset_token; the first prompt that sees the new
     # value starts over at row 1 / run 1, the rest of the batch continues.
@@ -232,20 +232,26 @@ def _cycle_index(mode, key, visible_rows, queue_time=False, reset_token=None, ru
     def advance_sequential():
         row = int(st.get("last") or 0)
         run = max(1, int(st.get("run_in_row") or 0))
+        new_sweep = False
         if row <= 0:
             row, run = 1, 1
+            new_sweep = True
         elif run < runs:
             run += 1
         else:
+            prev_row = row
             row = (row % visible_rows) + 1
             run = 1
+            if prev_row >= visible_rows:
+                new_sweep = True
         st["last"] = row
         st["run_in_row"] = run
-        return row, run
+        return row, run, new_sweep
 
     if queue_time:
+        new_sweep = False
         if mode == "Sequential":
-            row, run = advance_sequential()
+            row, run, new_sweep = advance_sequential()
         elif mode == "Random":
             row = int(st.get("last") or 0)
             run = max(1, int(st.get("run_in_row") or 0))
@@ -264,7 +270,7 @@ def _cycle_index(mode, key, visible_rows, queue_time=False, reset_token=None, ru
             st["run_in_row"] = run
         st["pending"] = row
         st["pending_run"] = run
-        return row, run
+        return row, run, new_sweep
 
     # execution time
     if st.get("pending") is not None:
@@ -272,9 +278,10 @@ def _cycle_index(mode, key, visible_rows, queue_time=False, reset_token=None, ru
         run = max(1, int(st.get("pending_run") or 1))
         st["pending"] = None
         st["pending_run"] = 1
-        return row, run
+        return row, run, False
+    new_sweep = False
     if mode == "Sequential":
-        row, run = advance_sequential()
+        row, run, new_sweep = advance_sequential()
     elif mode == "Random":
         import random
         row = random.randint(1, visible_rows)
@@ -288,7 +295,85 @@ def _cycle_index(mode, key, visible_rows, queue_time=False, reset_token=None, ru
         st["run_in_row"] = run
     st["pending"] = None
     st["pending_run"] = 1
-    return row, run
+    return row, run, new_sweep
+
+
+def _find_prompt_target(prompt, identifier):
+    """Find a prompt node by ID, ID suffix or title (same matching as Apply)."""
+    if not isinstance(prompt, dict):
+        return None
+    ident = str(identifier or "")
+    if not ident:
+        return None
+    node = prompt.get(ident)
+    if isinstance(node, dict):
+        return node
+    for nid, ninfo in prompt.items():
+        if not isinstance(ninfo, dict):
+            continue
+        sid = str(nid)
+        if (
+            sid == ident
+            or sid.endswith("." + ident)
+            or sid.endswith(":" + ident)
+            or sid.endswith("/" + ident)
+        ):
+            return ninfo
+        meta = ninfo.get("_meta", {})
+        if isinstance(meta, dict) and meta.get("title") == ident:
+            return ninfo
+    return None
+
+
+def _read_target_seed(prompt, node_identifier, seed_widget):
+    """Current literal seed widget value on the first target that has one."""
+    for single in [x.strip() for x in str(node_identifier or "").split(",") if x.strip()]:
+        target = _find_prompt_target(prompt, single)
+        if not isinstance(target, dict):
+            continue
+        tinputs = target.get("inputs")
+        if not isinstance(tinputs, dict):
+            continue
+        raw = tinputs.get(seed_widget)
+        if isinstance(raw, list):
+            continue  # seed widget is linked — not a literal value we control
+        val = _coerce_index(raw)
+        if val is not None:
+            return val
+    return None
+
+
+def _apply_seed_cycle(inputs, values, prompt, key, new_sweep):
+    """Lock a sweep to one seed and advance it on the next sweep.
+
+    seed_increment = 0 disables. On the first sweep the base seed comes from
+    the target node's seed widget (falling back to the row value); every new
+    sweep adds seed_increment. All prompts of a sweep get the same seed.
+    """
+    try:
+        step = int(inputs.get("seed_increment") or 0)
+    except (TypeError, ValueError):
+        step = 0
+    if step == 0:
+        return values
+    widget = str(inputs.get("seed_widget") or "seed").strip() or "seed"
+    if not isinstance(values, dict):
+        values = {}
+    st = _CYCLE_STATE.setdefault(str(key), {})
+    seed = st.get("seed")
+    if seed is None:
+        base = _read_target_seed(prompt, inputs.get("node_identifier"), widget)
+        if base is None:
+            base = _coerce_index(values.get(widget))
+        if base is None:
+            return values
+        seed = int(base)
+    elif new_sweep:
+        seed = int(seed) + step
+    st["seed"] = int(seed)
+    out = dict(values)
+    out[widget] = int(seed)
+    return out
 
 
 def resolve_preset_selection(inputs, prompt=None, queue_time=False):
@@ -301,7 +386,9 @@ def resolve_preset_selection(inputs, prompt=None, queue_time=False):
     when the inputs cannot be resolved statically (e.g. reference_phrase is a
     link that cannot be resolved, or manual_index is linked to a
     Random/Increment/Range source whose value only exists at execution time).
-    run_in_row is the 1..runs_per_row position inside the current row.
+    run_in_row is the 1..runs_per_row position inside the current row. When
+    seed_increment is active (queue_time only), values also includes seed_widget
+    locked to the current sweep seed.
     """
     if not isinstance(inputs, dict):
         return None
@@ -355,9 +442,10 @@ def resolve_preset_selection(inputs, prompt=None, queue_time=False):
         mi = int(manual_index)
     except (ValueError, TypeError):
         mi = 0
+    key = inputs.get("unique_id") or inputs.get("node_identifier") or "global"
+    new_sweep = False
     if cycle_mode != "Off":
-        key = inputs.get("unique_id") or inputs.get("node_identifier") or "global"
-        manual_n, run_in_row = _cycle_index(
+        manual_n, run_in_row, new_sweep = _cycle_index(
             cycle_mode,
             key,
             visible_rows,
@@ -424,6 +512,9 @@ def resolve_preset_selection(inputs, prompt=None, queue_time=False):
         vals = rows[matched_index - 1].get("values")
         if isinstance(vals, dict):
             values = vals
+
+    if queue_time and cycle_mode == "Sequential" and prompt is not None:
+        values = _apply_seed_cycle(inputs, values, prompt, key, new_sweep)
 
     return values, matched_keyword, int(matched_index), int(run_in_row)
 
@@ -498,9 +589,13 @@ class AUNPresetManager:
         "the next run at row 1. Set runs_per_row > 1 to hold a row for several "
         "runs, and counter_target/counter_widget to drive a 1..runs_per_row "
         "index on another node (e.g. a text index switch in Select mode) so "
-        "every prompt runs before the checkpoint changes. Warning: applying a "
-        "preset overwrites the target node's widget values (linked inputs are "
-        "never overwritten)."
+        "every prompt runs before the checkpoint changes. Enable auto_queue "
+        "so a Queue click submits visible_rows x runs_per_row prompts, or "
+        "click the Sweep title-bar button to queue one full sweep. Set "
+        "seed_increment > 0 to lock every prompt of a sweep to one seed and "
+        "advance the seed by that amount on each new sweep. Warning: "
+        "applying a preset overwrites the target node's widget values (linked "
+        "inputs are never overwritten)."
     )
     RETURN_TYPES = ("STRING", "STRING", "INT") + tuple(any_type for _ in range(MAX_MANUAL_OUTPUTS))
     RETURN_NAMES = ("selected_values", "matched_keyword", "matched_index") + tuple(
@@ -576,6 +671,21 @@ class AUNPresetManager:
             "counter_widget": ("STRING", {
                 "default": "index",
                 "tooltip": "Widget name on counter_target that receives the run-in-row index (default: index).",
+            }),
+            "auto_queue": ("BOOLEAN", {
+                "default": False,
+                "tooltip": "When enabled with manual_preset = Sequential, a Queue click submits visible_rows x runs_per_row prompts (multiplied by the queue batch count) so the whole cycle is queued in one click. The Sweep title-bar button queues one full sweep regardless of this setting.",
+            }),
+            "seed_increment": ("INT", {
+                "default": 0,
+                "min": 0,
+                "max": 0xffffffffffffffff,
+                "step": 1,
+                "tooltip": "0 = off. When > 0 with manual_preset = Sequential, every prompt in a sweep (visible_rows x runs_per_row) gets the same seed in the target's seed widget, and each new sweep adds this value. The first sweep reads the target's current seed. Set the target's control_after_generate to fixed so ComfyUI's own per-queue seed stepping does not increment the widget.",
+            }),
+            "seed_widget": ("STRING", {
+                "default": "seed",
+                "tooltip": "Target widget that receives the sweep seed (default: seed).",
             }),
         }
         return {
