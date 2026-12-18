@@ -4,6 +4,7 @@ import {
   canvasOverlayOrigin,
   collapsedSlotPos,
   getWidget as sharedGetWidget,
+  isNodeCollapsed,
   withUESuppressed,
 } from "./index.js";
 
@@ -178,6 +179,37 @@ const attachColorPickers = (node) => {
   });
 };
 
+const pickerNodes = new Set();
+
+const hideColorInputs = (node) => {
+  for (const widgetName of Object.keys(COLOR_WIDGET_DEFAULTS)) {
+    const widget = getWidget(node, widgetName);
+    if (widget?.__AUN_colorInput) {
+      widget.__AUN_colorInput.style.display = "none";
+    }
+  }
+};
+
+const startPickerVisibilityLoop = () => {
+  const tick = () => {
+    for (const node of pickerNodes) {
+      if (!node?.graph) {
+        pickerNodes.delete(node);
+        continue;
+      }
+      if (
+        isNodeCollapsed(node) ||
+        (app?.canvas?.graph && node.graph !== app.canvas.graph)
+      ) {
+        hideColorInputs(node);
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+startPickerVisibilityLoop();
+
 const PK = "collapse_connections";
 
 const applyCollapse = (node) => {
@@ -217,6 +249,7 @@ const applyCollapse = (node) => {
 };
 
 const setupCollapseOverrides = (node) => {
+  pickerNodes.add(node);
   if (node.__aun_collapse_setup_done) return;
   node.__aun_collapse_setup_done = true;
 
@@ -306,6 +339,13 @@ app.registerExtension({
     const originalDrawBackground = nodeType.prototype.onDrawBackground;
     nodeType.prototype.onDrawBackground = function onDrawBackground(ctx) {
       originalDrawBackground?.apply(this, arguments);
+      if (
+        isNodeCollapsed(this) ||
+        (app?.canvas?.graph && this.graph && this.graph !== app.canvas.graph)
+      ) {
+        hideColorInputs(this);
+        return;
+      }
       Object.keys(COLOR_WIDGET_DEFAULTS).forEach((widgetName) => {
         const widget = getWidget(this, widgetName);
         if (!widget?.__AUN_colorInput) return;
