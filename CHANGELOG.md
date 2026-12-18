@@ -7,6 +7,8 @@
 
 ### Changed
 
+- VHS `Video Combine` outputs with audio now save without the `-audio` and `_00001` filename suffixes: files are named `name.ext`, with `name 002.ext` etc. only on name collisions (wrapper patch in `aun_vhs_audio_suffix.py`; disable with `AUN_VHS_STRIP_AUDIO_SUFFIX=0` / `AUN_VHS_STRIP_COUNTER=0`).
+
 ### Fixed
 
 ### Notes
