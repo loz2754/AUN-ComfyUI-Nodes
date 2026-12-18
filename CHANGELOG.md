@@ -7,9 +7,21 @@
 
 ### Changed
 
+### Fixed
+
+### Notes
+
+## [2.44.1] - 2026-12-18
+
+### Added
+
+### Changed
+
 - VHS `Video Combine` outputs with audio now save without the `-audio` and `_00001` filename suffixes: files are named `name.ext`, with `name 002.ext` etc. only on name collisions (wrapper patch in `aun_vhs_audio_suffix.py`; disable with `AUN_VHS_STRIP_AUDIO_SUFFIX=0` / `AUN_VHS_STRIP_COUNTER=0`).
 
 ### Fixed
+
+- Manual/Auto Image Switch: the colour picker overlays no longer stay on the canvas when the node is natively collapsed, and are also hidden while the node's workflow tab is inactive.
 
 ### Notes
 
