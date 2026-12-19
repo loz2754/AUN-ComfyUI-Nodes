@@ -80,6 +80,7 @@ export const WIDGET_CONFIG_TARGETS = [
     "AUNSaveImageV2",
     "AUNSaveVideo",
     "AUNSaveVideoV2",
+    "AUNSaveVideoV3",
     "AUNScanAndShowWidgets",
     "AUNSetBypassByTitle",
     "AUNSetBypassStateGroup",

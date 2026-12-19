@@ -283,8 +283,9 @@ Works best when coupled with AUN Save Image.
 <details>
 <summary><h4>Video</h4></summary>
 
-- Save Video *Deprecated in favour of VHS Video Combine* (`AUNSaveVideo`) is the legacy video saver for workflows that still use the current `filename_format` input, combining image frames into animated images or video with token placeholders.
-- Save Video V2 *Deprecated in favour of VHS Video Combine* (`AUNSaveVideoV2`) is the recommended video saver that combines image frames into animated images or video and accepts one combined `path_filename` input.
+- Save Video V3 (`AUNSaveVideoV3`) is the recommended video saver: combines image frames into a video or animated image with native `AUDIO` input (muxed into video formats), trim-to-audio, output-folder or temp preview saving, `%token%` filename templates, sidecar export and embedded workflow metadata. Its preview fills the node's remaining space without ever resizing the node for the media's aspect ratio; on name collisions files are saved as `name.ext`, then `name 002.ext`, `name 003.ext`. It also has a compact preview mode (double-click or right-click → Preview Mode) that hides controls and shows resolution/fps and frame-count pills above the preview, a `preview_sound` toggle to start preview playback with sound instead of muted, and optional `selected_loras`, `positive_prompt`, and `negative_prompt` force-input pins for runtime LoRAs and prompt metadata.
+- Save Video *Deprecated in favour of Save Video V3* (`AUNSaveVideo`) is the legacy video saver for workflows that still use the current `filename_format` input, combining image frames into animated images or video with token placeholders.
+- Save Video V2 *Deprecated in favour of Save Video V3* (`AUNSaveVideoV2`) is the legacy video saver that combines image frames into animated images or video and accepts one combined `path_filename` input; prefer `AUNSaveVideoV3` for new workflows.
 - MiniMax H3 Batch (Split Per Image) (`AUNH3BatchSplit`) samples a MiniMax-H3 batch one image at a time, because H3 only accepts batch size 1. Patches a clone of the model so each item runs its own forward pass (with sliced input, timestep, conditioning and `cond_or_uncond`), and repeats the latent `batch_size` times so a single KSampler pass still yields a batch. Set `batch_size` to 1 to pass the model and latent through untouched.
 - MiniMax H3 Split Video Batch (`AUNH3SplitVideoBatch`) turns a batched H3 video decode back into one clip per item, so Save Video / VHS Video Combine writes a separate file (with its own audio) for each. Outputs are lists; set `batch_size` to the value used on the batch node, or leave it at `0` to read the clip count from the connected audio batch.
 - RIFE Frame Interpolation (`AUNRIFE`) generates intermediate frames between input frames using RIFE (Real-Time Intermediate Flow Estimation) v4.7. Takes a batched IMAGE tensor and a multiplier (2–10) to produce smoother slow-motion or higher frame-rate sequences. Model weights (rife47 / rife49) are downloaded from HuggingFace to `ComfyUI/models/rife` on first use. Optional `ensemble` mode runs the model twice and averages results for better quality (slower). Setting `enable` to off passes the input through untouched without loading a model.
@@ -487,7 +488,7 @@ From your ComfyUI folder:
 
 - Existing legacy path/filename nodes remain available for older workflows.
 - For new image workflows, use `AUNPathFilenameV2` directly with `AUNSaveImageV2`, or route its `path_filename` into `AUNFilenameResolverPreviewV2` when you need a resolved filename for standard ComfyUI `Save Image`.
-- For new video workflows, use `AUNPathFilenameVideoV2` directly with `AUNSaveVideoV2`.
+- For new video workflows, use `AUNPathFilenameVideoV2` directly with `AUNSaveVideoV3`.
 - Canonical placeholder syntax is now `%token%` across AUN path/filename builders.
 - Saver and resolver paths still accept legacy `%token` placeholders for backward compatibility.
 - The new recommended non-breaking migration path is the V2 family, which standardizes on one combined `path_filename` string instead of separate `path` and `filename` sockets.

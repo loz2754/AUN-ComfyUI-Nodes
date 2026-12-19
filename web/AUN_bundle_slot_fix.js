@@ -19,7 +19,7 @@ const AUN_INPUT_CLASSES = new Set([
     "AUNKSamplerPlusV2", "AUNKSamplerPlusv4", "AUNEmptyLatent", "AUNWan22MoE",
     "AUNPathFilename", "AUNPathFilenameV2", "AUNPathFilenameVideo", "AUNPathFilenameVideoV2",
     "AUNPathFilenameVideoResolved", "AUNFilenameResolverPreviewV2", "MainFolderManualName",
-    "AUNSaveImage", "AUNSaveVideo", "AUNSaveVideoV2", "AUNH3BatchSplit", "AUNH3SplitVideoBatch",
+    "AUNSaveImage", "AUNSaveVideo", "AUNSaveVideoV2", "AUNSaveVideoV3", "AUNH3BatchSplit", "AUNH3SplitVideoBatch",
     "AUNFloat", "AUNKandinskyImageSR",
 ]);
 

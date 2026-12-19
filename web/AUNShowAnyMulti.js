@@ -52,7 +52,12 @@ const PASSTHROUGH_CLASS = "AUNPassthroughAnyMulti";
 function getSlotLabel(outSlot) {
   if (!outSlot) return "";
   const raw = outSlot.label;
-  if (raw && raw.trim()) return raw.trim();
+  if (typeof raw === "string") {
+    // Collapse/preview modes hide labels with "" / " " / zero-width spaces;
+    // strip them so the real output name is still sent downstream.
+    const cleaned = raw.replace(/[\u200B\u200C\u200D\uFEFF]/g, "").trim();
+    if (cleaned) return cleaned;
+  }
   return outSlot.name || "";
 }
 

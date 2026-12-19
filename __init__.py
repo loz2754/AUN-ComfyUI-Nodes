@@ -90,6 +90,7 @@ from .AUNSaveImage import AUNSaveImage
 from .AUNSaveImageV2 import AUNSaveImageV2
 from .AUNSaveVideo import AUNSaveVideo
 from .AUNSaveVideoV2 import AUNSaveVideoV2
+from .AUNSaveVideoV3 import AUNSaveVideoV3
 from .AUNSetBypassByTitle import AUNSetBypassByTitle
 from .AUNSetBypassStateGroup import AUNSetBypassStateGroup
 from .AUNSetCollapseAndBypassStateAdvanced import AUNSetCollapseAndBypassStateAdvanced
@@ -209,6 +210,7 @@ NODE_CLASS_MAPPINGS = {
     "AUNSaveImageV2": AUNSaveImageV2,
     "AUNSaveVideo": AUNSaveVideo,
     "AUNSaveVideoV2": AUNSaveVideoV2,
+    "AUNSaveVideoV3": AUNSaveVideoV3,
     "AUNSetBypassByTitle": AUNSetBypassByTitle,
     "AUNSetBypassStateGroup": AUNSetBypassStateGroup,
     "AUNSetCollapseAndBypassStateAdvanced": AUNSetCollapseAndBypassStateAdvanced,
@@ -325,6 +327,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "AUNSaveImageV2": "AUN Save Image V2",
     "AUNSaveVideo": "Save Video (Deprecated)",
     "AUNSaveVideoV2": "AUN Save Video V2 (Deprecated)",
+    "AUNSaveVideoV3": "AUN Save Video V3",
     "AUNSetBypassStateGroup": "Group Bypasser (Multi)",
     "AUNSetBypassByTitle": "Bypass By Title",
     "AUNSetCollapseAndBypassStateAdvanced": "Node Collapser & Bypasser Advanced",

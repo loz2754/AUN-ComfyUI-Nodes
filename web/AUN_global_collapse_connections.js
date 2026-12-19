@@ -12,7 +12,7 @@ const SKIP_CLASSES = new Set([
   "AUNInputsDiffusers", "AUNInputsDiffusersBasic", "AUNInputsDiffusersRefineBasic",
   "AUNInputsHybrid", "AUNInputsWan22Basic", "AUNInputsMiniMaxH3Basic",
   "AUNKSamplerPlusV2", "AUNKSamplerPlusv3", "AUNKSamplerPlusv4", "AUNWan22MoE",
-  "AUNSaveImage", "AUNSaveImageV2",
+  "AUNSaveImage", "AUNSaveImageV2", "AUNSaveVideoV3",
   "AUNShowAnyMulti", "AUNPassthroughAnyMulti",
   // Own stretch sizing (num_inputs visibility + manual resize sharing) fights
   // the global resizer; single output slot means collapse is a visual no-op.
