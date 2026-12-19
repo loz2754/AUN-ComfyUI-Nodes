@@ -5,6 +5,16 @@
 
 ### Added
 
+### Changed
+
+### Fixed
+
+### Notes
+
+## [2.45.0] - 2026-12-19
+
+### Added
+
 - Save Video V3 (`AUNSaveVideoV3`): new recommended video saver with native `AUDIO` input, trim-to-audio, quality slider mapped to H.264 CRF, output-folder or temp-preview saving, `%token%` filename templates, sidecar export, embedded workflow metadata, OBVPM bundle output and collision naming (`name.ext`, `name 002.ext`, `name 003.ext`). Its user-controlled preview never resizes for the media's aspect ratio, and supports compact Preview Mode (double-click or right-click) with resolution/fps and frame-count pills in a bar above the preview, a `preview_sound` toggle for the default preview mute state, and optional `selected_loras`, `positive_prompt` and `negative_prompt` force-input pins.
 - `Restart ComfyUI` command in the top-left Comfy menu (`web/AUN_restart_comfyui.js`), using ComfyUI-Manager's reboot endpoint and automatically reloading once the server is back.
 
@@ -17,7 +27,6 @@
 - Show Any Multi and Passthrough Any Multi now ignore hidden/blank slot labels from compact and preview modes, so connected output names are still resolved.
 
 ### Notes
-
 ## [2.44.1] - 2026-12-18
 
 ### Added
