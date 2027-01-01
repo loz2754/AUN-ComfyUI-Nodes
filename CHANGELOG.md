@@ -7,7 +7,12 @@
 
 ### Changed
 
+- AUN Save Video preview now remembers the user's volume level across runs and reloads.
+
 ### Fixed
+
+- AUN LoRA compact strength fields (LoRA Stack With Triggers, LoRA Stack With Triggers Model+Clip, Random LoRA Multi) now accept directly typed negative values.
+- Name Crop (`AUNNameCrop`) now has an optional `name` input and returns an empty string when it is not connected.
 
 ### Notes
 
