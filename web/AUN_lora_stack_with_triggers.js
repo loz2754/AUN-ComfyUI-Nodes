@@ -448,7 +448,7 @@ function buildCompactRow(node, slotIndex) {
   const strengthInput = document.createElement("input");
   strengthInput.type = "text";
   strengthInput.inputMode = "decimal";
-  strengthInput.pattern = "^\d*(\.\d{0,2})?$";
+  strengthInput.pattern = "^-?\d*(\.\d{0,2})?$";
   strengthInput.className = "AUN-model-input-basic";
   strengthInput.title = `Model strength ${slotIndex}`;
 
@@ -528,13 +528,15 @@ function buildCompactRow(node, slotIndex) {
 
     inputEl.addEventListener("input", () => {
       const val = inputEl.value;
-      if (/^\d*\.?\d*$/.test(val)) return;
-      let sanitized = val.replace(/[^\d.]/g, "");
+      if (/^-?\d*\.?\d*$/.test(val)) return;
+      let sanitized = val.replace(/[^\d.-]/g, "");
+      const negative = sanitized.startsWith("-");
+      sanitized = sanitized.replace(/-/g, "");
       const firstDot = sanitized.indexOf(".");
       if (firstDot !== -1) {
         sanitized = sanitized.slice(0, firstDot + 1) + sanitized.slice(firstDot + 1).replace(/\./g, "");
       }
-      inputEl.value = sanitized;
+      inputEl.value = (negative ? "-" : "") + sanitized;
     });
 
     inputEl.addEventListener("change", () => {

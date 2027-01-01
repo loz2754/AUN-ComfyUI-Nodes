@@ -521,7 +521,7 @@ function buildCompactRow(node, slotIndex) {
   const strengthModel = document.createElement("input");
   strengthModel.type = "text";
   strengthModel.inputMode = "decimal";
-  strengthModel.pattern = "^\\d*(\\.\\d{0,2})?$";
+  strengthModel.pattern = "^-?\\d*(\\.\\d{0,2})?$";
   strengthModel.className = "AUN-model-input";
   strengthModel.title = `Model strength ${slotIndex}`;
 
@@ -543,7 +543,7 @@ function buildCompactRow(node, slotIndex) {
   const strengthClip = document.createElement("input");
   strengthClip.type = "text";
   strengthClip.inputMode = "decimal";
-  strengthClip.pattern = "^\\d*(\\.\\d{0,2})?$";
+  strengthClip.pattern = "^-?\\d*(\\.\\d{0,2})?$";
   strengthClip.className = "AUN-clip-input";
   strengthClip.title = `Clip strength ${slotIndex}`;
 
@@ -645,11 +645,13 @@ function buildCompactRow(node, slotIndex) {
       // Allow any valid float input, including partials (".", ".5", etc.)
       const val = inputEl.value;
       // Only sanitize if truly invalid (multiple dots, letters, etc.)
-      if (/^\d*\.?\d*$/.test(val)) {
+      if (/^-?\d*\.?\d*$/.test(val)) {
         // Let user type freely; do not commit yet
       } else {
-        // Remove invalid chars except first dot
-        let sanitized = val.replace(/[^\d.]/g, "");
+        // Remove invalid chars except digits, dot and leading minus
+        let sanitized = val.replace(/[^\d.-]/g, "");
+        const negative = sanitized.startsWith("-");
+        sanitized = sanitized.replace(/-/g, "");
         // Only allow one dot
         const firstDot = sanitized.indexOf(".");
         if (firstDot !== -1) {
@@ -657,7 +659,7 @@ function buildCompactRow(node, slotIndex) {
             sanitized.slice(0, firstDot + 1) +
             sanitized.slice(firstDot + 1).replace(/\./g, "");
         }
-        inputEl.value = sanitized;
+        inputEl.value = (negative ? "-" : "") + sanitized;
       }
     });
 

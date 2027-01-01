@@ -1020,7 +1020,7 @@ function buildCompactRow(node, promptIdx, slotIdx) {
   const strengthModel = document.createElement("input");
   strengthModel.type = "text";
   strengthModel.inputMode = "decimal";
-  strengthModel.pattern = "^\\d*(\\.\\d{0,2})?$";
+  strengthModel.pattern = "^-?\\d*(\\.\\d{0,2})?$";
   strengthModel.className = "AUN-model-input";
   strengthModel.title = `Model strength`;
 
@@ -1042,7 +1042,7 @@ function buildCompactRow(node, promptIdx, slotIdx) {
   const strengthClip = document.createElement("input");
   strengthClip.type = "text";
   strengthClip.inputMode = "decimal";
-  strengthClip.pattern = "^\\d*(\\.\\d{0,2})?$";
+  strengthClip.pattern = "^-?\\d*(\\.\\d{0,2})?$";
   strengthClip.className = "AUN-clip-input";
   strengthClip.title = `Clip strength`;
 
@@ -1194,15 +1194,17 @@ function buildCompactRow(node, promptIdx, slotIdx) {
 
     inputEl.addEventListener("input", () => {
       const val = inputEl.value;
-      if (!/^\d*\.?\d*$/.test(val)) {
-        let sanitized = val.replace(/[^\d.]/g, "");
+      if (!/^-?\d*\.?\d*$/.test(val)) {
+        let sanitized = val.replace(/[^\d.-]/g, "");
+        const negative = sanitized.startsWith("-");
+        sanitized = sanitized.replace(/-/g, "");
         const firstDot = sanitized.indexOf(".");
         if (firstDot !== -1) {
           sanitized =
             sanitized.slice(0, firstDot + 1) +
             sanitized.slice(firstDot + 1).replace(/\./g, "");
         }
-        inputEl.value = sanitized;
+        inputEl.value = (negative ? "-" : "") + sanitized;
       }
     });
 
