@@ -7,6 +7,16 @@
 
 ### Changed
 
+### Fixed
+
+### Notes
+
+## [2.45.1] - 2027-01-01
+
+### Added
+
+### Changed
+
 - AUN Save Video preview now remembers the user's volume level across runs and reloads.
 
 ### Fixed
@@ -15,7 +25,6 @@
 - Name Crop (`AUNNameCrop`) now has an optional `name` input and returns an empty string when it is not connected.
 
 ### Notes
-
 ## [2.45.0] - 2026-12-19
 
 ### Added
