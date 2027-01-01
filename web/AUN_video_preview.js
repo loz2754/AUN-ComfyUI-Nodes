@@ -19,6 +19,7 @@ const SUPPORTED_NODE_NAMES = new Set(["AUNSaveVideo", "AUNSaveVideoV2", "AUNSave
 const FIXED_SIZE_NODE_NAMES = new Set(["AUNSaveVideoV3"]);
 
 const COMPACT_KEY = "collapse_connections";
+const PREVIEW_VOLUME_PROP = "aun_v3_preview_volume";
 const SAVED_HEIGHT_KEY = "__aun_v3_saved_height";
 const COMPACT_HEIGHT_KEY = "__aun_v3_saved_height_compact";
 const PREVIEW_WIDGET_PREFIX = "AUN_media_preview_";
@@ -55,6 +56,26 @@ function getPreviewSoundSetting(node) {
   const w = node?.widgets?.find((widget) => widget?.name === "preview_sound");
   if (!w) return undefined;
   return !!w.value;
+}
+
+function clampVolume(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(1, Math.max(0, n));
+}
+
+function getSavedPreviewVolume(node) {
+  const raw = node?.properties?.[PREVIEW_VOLUME_PROP];
+  if (raw === undefined || raw === null || raw === "") return 1;
+  return clampVolume(raw);
+}
+
+function savePreviewVolume(node, volume) {
+  if (!node) return;
+  const v = clampVolume(volume);
+  node.properties = node.properties || {};
+  if (node.properties[PREVIEW_VOLUME_PROP] === v) return;
+  node.properties[PREVIEW_VOLUME_PROP] = v;
 }
 
 function saveModeHeight(node, height, compact = isCompactPreview(node)) {
@@ -737,7 +758,12 @@ function createMediaWidget(name, url, format, node, params = {}) {
   if (isVideo) {
     el.muted = !previewSound;
     el.defaultMuted = !previewSound;
-    el.volume = 1;
+    el.volume = getSavedPreviewVolume(node);
+    // Persist the user's volume across runs/reloads and mute/unmute cycles.
+    // Ignore muted events so a muted browser never overwrites the level with 0.
+    el.addEventListener("volumechange", () => {
+      if (!el.muted) savePreviewVolume(node, el.volume);
+    });
     el.autoplay = true;
     el.loop = true;
     el.controls = true;
