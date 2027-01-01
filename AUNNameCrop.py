@@ -10,9 +10,11 @@ class AUNNameCrop:
     def INPUT_TYPES(s):
         return {
             "required": {
-                "name": ("STRING", {"multiline": False, "default": "Name", "forceInput": True, "tooltip": "The input string to crop."}),
                 "crop": ("BOOLEAN", {"default": True, "label_on": "On", "label_off": "Off", "tooltip": "Enable or disable cropping."}),
                 "words": ("INT", {"default": 1, "min": 1, "max": 10, "step": 1, "tooltip": "The number of words to keep from the start of the string."}),
+            },
+            "optional": {
+                "name": ("STRING", {"multiline": False, "default": "Name", "forceInput": True, "tooltip": "The input string to crop."}),
             },
         }
 
@@ -22,7 +24,9 @@ class AUNNameCrop:
     CATEGORY = "AUN Nodes/Text"
     DESCRIPTION = "Crops a string to a specified number of words."
 
-    def crop_name(self, name, crop, words):
+    def crop_name(self, crop, words, name=None):
+        if not name:
+            return ("",)
         if not crop:
             return (name,)
 
